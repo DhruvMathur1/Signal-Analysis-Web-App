@@ -110,8 +110,6 @@
     freqRangeGroup: document.getElementById('freqRangeGroup'),
     compareChannelsBtn: document.getElementById('compareChannelsBtn'),
     toggleAnnotationsBtn: document.getElementById('toggleAnnotationsBtn'),
-    viewerSubbar: document.getElementById('viewerSubbar'),
-    overlayLegend: document.getElementById('overlayLegend'),
     annotationsPanel: document.getElementById('annotationsPanel'),
     minimizeAnnotationsBtn: document.getElementById('minimizeAnnotationsBtn'),
     annotationChips: document.getElementById('annotationChips'),
@@ -579,6 +577,16 @@
       const footerRow = document.createElement('div');
       footerRow.className = 'channel-footer-row';
 
+      const overlayLegend = document.createElement('div');
+      overlayLegend.className = 'channel-overlay-legend hidden';
+
+      const overlayLegendInner = document.createElement('span');
+      overlayLegendInner.className = 'channel-overlay-legend-inner';
+      overlayLegendInner.innerHTML =
+        '<span class="legend-item"><span class="legend-dot legend-raw"></span>Raw (DC-centered &amp; scaled)</span>' +
+        '<span class="legend-item"><span class="legend-dot legend-dsp"></span>DSP Filtered</span>';
+      overlayLegend.appendChild(overlayLegendInner);
+
       const hoverAnnBar = document.createElement('div');
       hoverAnnBar.className = 'hover-annotation-bar';
 
@@ -586,6 +594,7 @@
       tooltip.className = 'hover-tooltip';
 
       canvasWrap.appendChild(canvas);
+      footerRow.appendChild(overlayLegend);
       footerRow.appendChild(hoverAnnBar);
       footerRow.appendChild(tooltip);
       plotCol.appendChild(canvasWrap);
@@ -634,6 +643,9 @@
         card,
         canvas,
         canvasWrap,
+        footerRow,
+        overlayLegend,
+        overlayLegendInner,
         hoverAnnBar,
         lastHoverAnnKey: '',
         statsEl,
@@ -712,7 +724,6 @@
     });
 
     els.freqRangeGroup.classList.toggle('hidden', state.viewMode !== 'spectrogram');
-    els.viewerSubbar.classList.toggle('hidden', state.signalMode !== 'overlay');
     els.compareChannelsBtn.classList.toggle('active', state.compareMode);
     els.compareHeaderBar.classList.toggle('hidden', !state.compareMode);
     els.compareScaleIndBtn.classList.toggle('active', state.compareScaleMode === 'individual');
@@ -962,15 +973,9 @@
       }
     }
 
-    // Update header stats badge (always reflects the recording's actual signal range/peak)
-    if (state.signalMode === 'raw' && chStats.rawStats) {
-      statsEl.textContent = `ADC ${Math.round(chStats.rawStats.min)}–${Math.round(chStats.rawStats.max)}`;
-    } else if (state.signalMode === 'dsp' && chStats.dspStats) {
-      const peak = Math.max(Math.abs(chStats.dspStats.min), Math.abs(chStats.dspStats.max));
-      statsEl.textContent = `Peak ${peak < 0.05 ? peak.toFixed(4) : peak.toFixed(3)}`;
-    } else if (chStats.rawStats && chStats.dspStats) {
-      statsEl.textContent = 'Normalized Comparison';
-    }
+    // Update header signal-mode label next to playback controls
+    const signalModeLabels = { raw: 'Raw', dsp: 'DSP', overlay: 'Overlay' };
+    statsEl.textContent = signalModeLabels[state.signalMode] || '';
 
     if (state.viewMode === 'time') {
       drawTimeDomainChannel(ctx, w, h, plotW, plotH, rec, ch, chStats, activeRawStats, activeDspStats);
@@ -1034,9 +1039,10 @@
       ctx.fill();
     }
 
-    // Tooltip readout & hover annotation label for this channel
+    // Tooltip readout, hover annotation label, and inline overlay key for this channel
     updateChannelTooltip(cardObj, ch, chStats, idx);
     updateHoverAnnotationBar(cardObj, rec, idx);
+    updateChannelOverlayLegend(cardObj);
 
     // Refresh analytics stats if this channel's analytics drawer is open
     if (state.openAnalyticsChannels.has(idx)) {
@@ -1708,6 +1714,54 @@
       !state.compareMode && state.hoverChannelIdx === idx,
       !state.compareMode
     );
+  }
+
+  function updateChannelOverlayLegend(cardObj) {
+    const legend = cardObj.overlayLegend;
+    const legendInner = cardObj.overlayLegendInner;
+    const footerRow = cardObj.footerRow;
+    if (!legend || !legendInner || !footerRow) return;
+
+    const annVisible = Boolean(cardObj.hoverAnnBar && cardObj.hoverAnnBar.classList.contains('visible'));
+    footerRow.classList.toggle('has-ann-label', annVisible);
+
+    if (state.signalMode !== 'overlay' || state.compareMode) {
+      legend.classList.add('hidden');
+      legend.classList.remove('collides-hidden');
+      return;
+    }
+
+    legend.classList.remove('hidden');
+
+    const footerRect = footerRow.getBoundingClientRect();
+    if (footerRect.width <= 0) return;
+
+    const neededW = Math.ceil(legendInner.getBoundingClientRect().width);
+    const tipVisible = Boolean(cardObj.tooltip && cardObj.tooltip.classList.contains('visible'));
+    const isGrid = window.getComputedStyle(footerRow).display === 'grid';
+
+    let availableW;
+    if (isGrid) {
+      let limitRight = footerRect.right;
+      if (annVisible) {
+        limitRight = Math.min(limitRight, cardObj.hoverAnnBar.getBoundingClientRect().left - 10);
+      }
+      if (tipVisible) {
+        limitRight = Math.min(limitRight, cardObj.tooltip.getBoundingClientRect().left - 10);
+      }
+      availableW = limitRight - footerRect.left;
+    } else {
+      let usedW = 0;
+      if (annVisible) {
+        usedW += cardObj.hoverAnnBar.getBoundingClientRect().width + 10;
+      }
+      if (tipVisible) {
+        usedW += cardObj.tooltip.getBoundingClientRect().width + 10;
+      }
+      availableW = footerRect.width - usedW;
+    }
+
+    legend.classList.toggle('collides-hidden', neededW > availableW);
   }
 
   /* ------------------------------------------------------------------------
