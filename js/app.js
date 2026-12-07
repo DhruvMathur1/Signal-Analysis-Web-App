@@ -12,6 +12,7 @@
     viewMode: 'time', // 'time' | 'spectrogram'
     freqMax: 2500, // 2500 | 6000 | 'full'
     showAnnotations: true,
+    annotationsMinimized: false,
     compareMode: false,
     compareScaleMode: 'none', // 'none' | 'individual' | 'all'
     sharedCompareStats: null, // { rawPeak, dspLim, specMaxDbRaw, specMaxDbDsp }
@@ -87,7 +88,6 @@
   const els = {
     html: document.documentElement,
     themeToggleBtn: document.getElementById('themeToggleBtn'),
-    themeToggleLabel: document.getElementById('themeToggleLabel'),
     fileInput: document.getElementById('fileInput'),
     dropZone: document.getElementById('dropZone'),
     uploadBtn: document.getElementById('uploadBtn'),
@@ -112,6 +112,7 @@
     viewerSubbar: document.getElementById('viewerSubbar'),
     overlayLegend: document.getElementById('overlayLegend'),
     annotationsPanel: document.getElementById('annotationsPanel'),
+    minimizeAnnotationsBtn: document.getElementById('minimizeAnnotationsBtn'),
     annotationChips: document.getElementById('annotationChips'),
     overviewCanvas: document.getElementById('overviewCanvas'),
     compareHeaderBar: document.getElementById('compareHeaderBar'),
@@ -173,7 +174,7 @@
   function applyTheme(theme) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     els.html.setAttribute('data-theme', state.theme);
-    els.themeToggleLabel.textContent = state.theme === 'dark' ? 'Dark Mode' : 'Light Mode';
+    els.themeToggleBtn.title = state.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
     localStorage.setItem('mddriven_theme', state.theme);
     state.colormapLut = window.SignalDsp.buildColormapLut(state.theme);
     if (state.recording) {
@@ -680,6 +681,9 @@
     els.channelsGrid.classList.toggle('compare-mode', state.compareMode);
     els.toggleAnnotationsBtn.classList.toggle('active', state.showAnnotations);
     els.annotationsPanel.classList.toggle('annotations-off', !state.showAnnotations);
+    els.annotationsPanel.classList.toggle('minimized', state.annotationsMinimized);
+    els.minimizeAnnotationsBtn.setAttribute('aria-expanded', String(!state.annotationsMinimized));
+    els.minimizeAnnotationsBtn.title = state.annotationsMinimized ? 'Expand annotations' : 'Minimize annotations';
   }
 
   function setZoomWindow(startSec, endSec) {
@@ -2276,6 +2280,11 @@
     state.showAnnotations = !state.showAnnotations;
     syncControlStates();
     renderAll();
+  });
+
+  els.minimizeAnnotationsBtn.addEventListener('click', () => {
+    state.annotationsMinimized = !state.annotationsMinimized;
+    syncControlStates();
   });
 
   window.addEventListener('resize', () => {
