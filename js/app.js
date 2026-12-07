@@ -24,6 +24,7 @@
     hoverDb: null,
     dragZoom: null, // { channelIdx, startX, currentX }
     scaledChannels: new Set(),
+    minimizedChannels: new Set(),
     openAnalyticsChannels: new Set(),
     channelGains: new Map(), // channelIdx -> gain multiplier
     playback: null, // { ctx, source, gainNode, channelIdx, startSec, endSec, currentSec, startedAtCtxTime, rafId }
@@ -116,6 +117,7 @@
     annotationChips: document.getElementById('annotationChips'),
     overviewCanvas: document.getElementById('overviewCanvas'),
     compareHeaderBar: document.getElementById('compareHeaderBar'),
+    compareHoverAnn: document.getElementById('compareHoverAnn'),
     compareScaleIndBtn: document.getElementById('compareScaleIndBtn'),
     compareScaleAllBtn: document.getElementById('compareScaleAllBtn'),
     channelsGrid: document.getElementById('channelsGrid'),
@@ -237,6 +239,7 @@
       state.hoverSec = null;
       state.specCache.clear();
       state.scaledChannels.clear();
+      state.minimizedChannels.clear();
       state.compareScaleMode = 'none';
       state.sharedCompareStats = null;
       state.openAnalyticsChannels.clear();
@@ -365,9 +368,28 @@
       const titleGroup = document.createElement('div');
       titleGroup.className = 'channel-title-group';
 
-      const badge = document.createElement('span');
+      const badge = document.createElement('button');
+      badge.type = 'button';
       badge.className = 'channel-badge';
       badge.textContent = ch.name;
+      badge.title = `Minimize ${ch.name}`;
+      badge.setAttribute('aria-expanded', 'true');
+      badge.addEventListener('click', () => {
+        const isMin = state.minimizedChannels.has(idx);
+        if (isMin) {
+          state.minimizedChannels.delete(idx);
+          card.classList.remove('minimized');
+          badge.setAttribute('aria-expanded', 'true');
+          badge.title = `Minimize ${ch.name}`;
+          resizeCanvas(cardObj.canvas);
+          renderChannel(idx);
+        } else {
+          state.minimizedChannels.add(idx);
+          card.classList.add('minimized');
+          badge.setAttribute('aria-expanded', 'false');
+          badge.title = `Expand ${ch.name}`;
+        }
+      });
 
       const sensorLetters = ['A', 'B', 'C', 'D'];
       const subtitle = document.createElement('span');
@@ -376,6 +398,9 @@
 
       titleGroup.appendChild(badge);
       titleGroup.appendChild(subtitle);
+
+      const compareReadout = document.createElement('div');
+      compareReadout.className = 'compare-hover-readout';
 
       const rightGroup = document.createElement('div');
       rightGroup.className = 'channel-right';
@@ -435,18 +460,16 @@
 
       const scaleBtn = document.createElement('button');
       scaleBtn.type = 'button';
-      scaleBtn.className = 'scale-btn';
-      scaleBtn.textContent = 'Scale';
-      scaleBtn.title = 'Normalize vertical scale to the visible segment';
+      scaleBtn.className = 'scale-btn scale-toggle-btn';
+      scaleBtn.textContent = 'Autoscale';
+      scaleBtn.title = 'Toggle vertical autoscale to the visible range';
       scaleBtn.addEventListener('click', () => {
         if (state.scaledChannels.has(idx)) {
           state.scaledChannels.delete(idx);
           scaleBtn.classList.remove('active');
-          scaleBtn.textContent = 'Scale';
         } else {
           state.scaledChannels.add(idx);
           scaleBtn.classList.add('active');
-          scaleBtn.textContent = 'Undo scale';
         }
         renderChannel(idx);
       });
@@ -454,18 +477,18 @@
       const analyticsBtn = document.createElement('button');
       analyticsBtn.type = 'button';
       analyticsBtn.className = 'analytics-btn';
-      analyticsBtn.textContent = 'Open Analytics';
-      analyticsBtn.title = 'Show basic signal statistics and run analytics for this channel';
+      analyticsBtn.textContent = 'Show Stats';
+      analyticsBtn.title = 'Show or hide signal statistics for this channel';
       analyticsBtn.addEventListener('click', () => {
         if (state.openAnalyticsChannels.has(idx)) {
           state.openAnalyticsChannels.delete(idx);
           analyticsBtn.classList.remove('active');
-          analyticsBtn.textContent = 'Open Analytics';
+          analyticsBtn.textContent = 'Show Stats';
           analyticsDrawer.classList.add('hidden');
         } else {
           state.openAnalyticsChannels.add(idx);
           analyticsBtn.classList.add('active');
-          analyticsBtn.textContent = 'Close Analytics';
+          analyticsBtn.textContent = 'Hide Stats';
           analyticsDrawer.classList.remove('hidden');
           cardObj.lastAnalyticsKey = null;
           updateChannelAnalytics(idx);
@@ -477,7 +500,12 @@
       rightGroup.appendChild(scaleBtn);
       rightGroup.appendChild(analyticsBtn);
 
-      header.appendChild(titleGroup);
+      const leftWrap = document.createElement('div');
+      leftWrap.className = 'channel-left';
+      leftWrap.appendChild(titleGroup);
+      leftWrap.appendChild(compareReadout);
+
+      header.appendChild(leftWrap);
       header.appendChild(rightGroup);
 
       const scrubBar = document.createElement('div');
@@ -548,12 +576,20 @@
       const canvas = document.createElement('canvas');
       canvas.className = 'channel-canvas';
 
+      const footerRow = document.createElement('div');
+      footerRow.className = 'channel-footer-row';
+
+      const hoverAnnBar = document.createElement('div');
+      hoverAnnBar.className = 'hover-annotation-bar';
+
       const tooltip = document.createElement('div');
       tooltip.className = 'hover-tooltip';
 
       canvasWrap.appendChild(canvas);
+      footerRow.appendChild(hoverAnnBar);
+      footerRow.appendChild(tooltip);
       plotCol.appendChild(canvasWrap);
-      plotCol.appendChild(tooltip);
+      plotCol.appendChild(footerRow);
 
       // Expandable Analytics Drawer
       const analyticsDrawer = document.createElement('div');
@@ -598,8 +634,11 @@
         card,
         canvas,
         canvasWrap,
+        hoverAnnBar,
+        lastHoverAnnKey: '',
         statsEl,
         tooltip,
+        compareReadout,
         playBtn,
         scrubBar,
         scrubSlider,
@@ -738,7 +777,19 @@
     }
     computeSharedCompareStats();
     renderOverview();
+    renderHoverSyncedViews();
+  }
+
+  function renderHoverSyncedViews() {
     state.channelCards.forEach((c) => renderChannel(c.idx));
+    syncHoverAnnotationContainer(
+      els.compareHoverAnn,
+      state,
+      'lastCompareHoverAnnKey',
+      state.recording,
+      state.compareMode && state.hoverChannelIdx !== null,
+      state.compareMode
+    );
   }
 
   function computeSharedCompareStats() {
@@ -983,8 +1034,9 @@
       ctx.fill();
     }
 
-    // Tooltip readout for this channel
-    updateChannelTooltip(tooltip, ch, chStats, idx);
+    // Tooltip readout & hover annotation label for this channel
+    updateChannelTooltip(cardObj, ch, chStats, idx);
+    updateHoverAnnotationBar(cardObj, rec, idx);
 
     // Refresh analytics stats if this channel's analytics drawer is open
     if (state.openAnalyticsChannels.has(idx)) {
@@ -1132,7 +1184,7 @@
           <line x1="12" y1="9" x2="12" y2="13"></line>
           <line x1="12" y1="17" x2="12.01" y2="17"></line>
         </svg>
-        <span>Selected time window contains unannotated data</span>
+        <span>Selected range contains unannotated data</span>
       `;
       cardObj.analyticsWarning.classList.remove('hidden');
     } else {
@@ -1214,49 +1266,6 @@
         ctx.fillStyle = colors.fill;
         ctx.fillRect(cx0, PAD.top, bandW, 24);
       }
-    });
-
-    ctx.restore();
-  }
-
-  function drawAnnotationBadges(ctx, plotW, plotH, rec) {
-    if (!state.showAnnotations || !rec.annotations.length || state.hoverSec === null) return;
-    if (state.hoverSec < state.viewStartSec || state.hoverSec > state.viewEndSec) return;
-
-    const span = Math.max(1e-6, state.viewEndSec - state.viewStartSec);
-    const pillBg = getCssVar('--bg-surface');
-    const hoverX = PAD.left + ((state.hoverSec - state.viewStartSec) / span) * plotW;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(PAD.left, PAD.top, plotW, plotH);
-    ctx.clip();
-
-    rec.annotations.forEach((ann, annIdx) => {
-      if (state.hoverSec < ann.start || state.hoverSec > ann.end) return;
-      if (ann.end < state.viewStartSec || ann.start > state.viewEndSec) return;
-      const colors = getAnnotationColors(annIdx);
-
-      ctx.font = '600 11px Inter, sans-serif';
-      const labelW = ctx.measureText(ann.label).width;
-      const badgeW = Math.min(plotW - 12, labelW + 18);
-      const badgeH = 22;
-      const bx = Math.max(PAD.left + 6, Math.min(PAD.left + plotW - badgeW - 6, hoverX - badgeW / 2));
-      const by = PAD.top + 6;
-
-      ctx.globalAlpha = 0.96;
-      ctx.fillStyle = pillBg;
-      ctx.strokeStyle = colors.stroke;
-      ctx.lineWidth = 1.25;
-      roundRect(ctx, bx, by, badgeW, badgeH, 11);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = colors.text;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(ann.label, bx + 9, by + badgeH / 2 + 0.5);
     });
 
     ctx.restore();
@@ -1347,7 +1356,6 @@
       drawTimeAxesAndGrid(ctx, plotW, plotH, yTicks);
       drawAnnotationBands(ctx, plotW, plotH, rec, false);
       drawWaveformSeries(ctx, plotW, plotH, ch.raw, chStats.rawStats, startIdx, endIdx, yMin, yMax, getCssVar('--signal-raw'), 0.72);
-      drawAnnotationBadges(ctx, plotW, plotH, rec);
     } else if (state.signalMode === 'dsp' && ch.dsp && activeDspStats) {
       const s = activeDspStats;
       const lim = Math.max(Math.abs(s.min), Math.abs(s.max), 1e-6) * 1.12;
@@ -1359,7 +1367,6 @@
       drawTimeAxesAndGrid(ctx, plotW, plotH, yTicks);
       drawAnnotationBands(ctx, plotW, plotH, rec, false);
       drawWaveformSeries(ctx, plotW, plotH, ch.dsp, chStats.dspStats, startIdx, endIdx, -lim, lim, getCssVar('--signal-dsp'), 0.74);
-      drawAnnotationBadges(ctx, plotW, plotH, rec);
     } else if (state.signalMode === 'overlay') {
       yTicks = [
         { normY: 0.1, label: '+0.8' },
@@ -1385,7 +1392,6 @@
           getCssVar('--signal-dsp-overlay'), 0.88
         );
       }
-      drawAnnotationBadges(ctx, plotW, plotH, rec);
     }
   }
 
@@ -1566,36 +1572,142 @@
     }
 
     drawAnnotationBands(ctx, plotW, plotH, rec, true);
-    drawAnnotationBadges(ctx, plotW, plotH, rec);
   }
 
-  function updateChannelTooltip(tooltip, ch, chStats, idx) {
+  function updateChannelTooltip(cardObj, ch, chStats, idx) {
+    const { tooltip, compareReadout } = cardObj;
     if (
       state.hoverSec === null ||
       state.hoverSec < state.viewStartSec ||
       state.hoverSec > state.viewEndSec
     ) {
       tooltip.classList.remove('visible');
+      if (compareReadout) compareReadout.classList.remove('visible');
       return;
     }
 
     const rec = state.recording;
     const sampleIdx = Math.max(0, Math.min(rec.sampleCount - 1, Math.round(state.hoverSec * rec.sampleRate)));
-    const parts = [`t = ${state.hoverSec.toFixed(3)} s`];
+    const timeStr = `t = ${state.hoverSec.toFixed(3)} s`;
+    const valParts = [];
 
     if (state.viewMode === 'time') {
       if ((state.signalMode === 'raw' || state.signalMode === 'overlay') && ch.raw) {
-        parts.push(`Raw: ${ch.raw[sampleIdx]}`);
+        valParts.push(`Raw: ${ch.raw[sampleIdx]}`);
       }
       if ((state.signalMode === 'dsp' || state.signalMode === 'overlay') && ch.dsp) {
-        parts.push(`DSP: ${ch.dsp[sampleIdx].toFixed(4)}`);
+        valParts.push(`DSP: ${ch.dsp[sampleIdx].toFixed(4)}`);
       }
     } else if (state.hoverChannelIdx === idx && state.hoverFreqHz !== null) {
-      parts.push(`${Math.round(state.hoverFreqHz)} Hz`);
+      valParts.push(`${Math.round(state.hoverFreqHz)} Hz`);
     }
 
-    tooltip.textContent = parts.join('  ·  ');
+    tooltip.textContent = [timeStr, ...valParts].join('  ·  ');
     tooltip.classList.add('visible');
+
+    if (compareReadout) {
+      compareReadout.textContent = '';
+      const timeEl = document.createElement('span');
+      timeEl.className = 'compare-hover-time';
+      timeEl.textContent = timeStr;
+      compareReadout.appendChild(timeEl);
+
+      valParts.forEach((vp) => {
+        const valEl = document.createElement('span');
+        valEl.className = 'compare-hover-val';
+        valEl.textContent = vp;
+        compareReadout.appendChild(valEl);
+      });
+      compareReadout.classList.add('visible');
+    }
+  }
+
+  function getFocusedAnnotations(rec) {
+    if (!rec || !rec.annotations.length) return [];
+    const matches = [];
+    for (let i = 0; i < rec.annotations.length; i++) {
+      const ann = rec.annotations[i];
+      const targetStart = Math.max(0, ann.start);
+      const targetEnd = Math.min(rec.duration, ann.end);
+      if (
+        Math.abs(state.viewStartSec - targetStart) < 0.05 &&
+        Math.abs(state.viewEndSec - targetEnd) < 0.05
+      ) {
+        matches.push({ ann, i });
+      }
+    }
+    return matches;
+  }
+
+  function syncHoverAnnotationContainer(container, cacheObj, cacheProp, rec, allowHover, allowFocused) {
+    if (!container) return;
+    if (!state.showAnnotations || !rec || !rec.annotations.length) {
+      container.classList.remove('visible');
+      return;
+    }
+
+    let matches = [];
+    if (
+      allowHover &&
+      state.hoverSec !== null &&
+      state.hoverSec >= state.viewStartSec &&
+      state.hoverSec <= state.viewEndSec
+    ) {
+      for (let i = 0; i < rec.annotations.length; i++) {
+        const ann = rec.annotations[i];
+        if (state.hoverSec >= ann.start && state.hoverSec <= ann.end) {
+          matches.push({ ann, i });
+        }
+      }
+    }
+
+    if (!matches.length && allowFocused) {
+      matches = getFocusedAnnotations(rec);
+    }
+
+    if (!matches.length) {
+      container.classList.remove('visible');
+      return;
+    }
+
+    const themeKey = document.documentElement.getAttribute('data-theme') || 'light';
+    const key = `${themeKey}:${matches.map((m) => m.i).join(',')}`;
+    if (cacheObj[cacheProp] !== key) {
+      cacheObj[cacheProp] = key;
+      container.textContent = '';
+      matches.forEach(({ ann, i }) => {
+        const c = getAnnotationColors(i);
+        const pill = document.createElement('span');
+        pill.className = 'hover-annotation-pill';
+        pill.style.setProperty('--ann-bg', c.pillBg);
+        pill.style.setProperty('--ann-border', c.stroke);
+        pill.style.setProperty('--ann-color', c.text);
+        pill.style.setProperty('--ann-solid', c.solid);
+
+        const dot = document.createElement('span');
+        dot.className = 'hover-annotation-dot';
+
+        const text = document.createElement('span');
+        text.textContent = ann.label;
+
+        pill.appendChild(dot);
+        pill.appendChild(text);
+        container.appendChild(pill);
+      });
+    }
+
+    container.classList.add('visible');
+  }
+
+  function updateHoverAnnotationBar(cardObj, rec, idx) {
+    syncHoverAnnotationContainer(
+      cardObj.hoverAnnBar,
+      cardObj,
+      'lastHoverAnnKey',
+      rec,
+      !state.compareMode && state.hoverChannelIdx === idx,
+      !state.compareMode
+    );
   }
 
   /* ------------------------------------------------------------------------
@@ -1664,7 +1776,7 @@
         state.dragZoom.currentX = localX;
       }
 
-      state.channelCards.forEach((c) => renderChannel(c.idx));
+      renderHoverSyncedViews();
     });
 
     canvas.addEventListener('mouseleave', () => {
@@ -1672,7 +1784,7 @@
       state.hoverChannelIdx = null;
       state.hoverFreqHz = null;
       if (!state.dragZoom && !canvasScrubbing) {
-        state.channelCards.forEach((c) => renderChannel(c.idx));
+        renderHoverSyncedViews();
       }
     });
 

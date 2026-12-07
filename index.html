@@ -246,9 +246,10 @@
         <!-- Channel Comparison Bar (shown when Channel Comparison is active) -->
         <div id="compareHeaderBar" class="compare-header-bar hidden">
           <span class="toolbar-label">Channel Comparison · All Sensors</span>
+          <div id="compareHoverAnn" class="compare-hover-ann" aria-live="polite"></div>
           <div class="compare-scale-actions">
-            <button id="compareScaleIndBtn" type="button" class="scale-btn" title="Scale each channel independently to its own range in the selected window">Scale Individual</button>
-            <button id="compareScaleAllBtn" type="button" class="scale-btn" title="Scale all channels to a shared Y-axis to compare volume differences">Scale All</button>
+            <button id="compareScaleIndBtn" type="button" class="scale-btn scale-toggle-btn" title="Scale each channel independently to its own range in the selected window">Scale Individual</button>
+            <button id="compareScaleAllBtn" type="button" class="scale-btn scale-toggle-btn" title="Scale all channels to a shared Y-axis to compare volume differences">Scale All</button>
           </div>
         </div>
 
