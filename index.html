@@ -179,6 +179,17 @@
             </div>
 
             <div class="toolbar-group toolbar-actions">
+              <button
+                id="compareChannelsBtn"
+                type="button"
+                class="pill-toggle pill-toggle-teal pill-toggle-icon"
+                title="Channel Comparison"
+                aria-label="Toggle channel comparison view"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+              </button>
               <button id="toggleAnnotationsBtn" type="button" class="pill-toggle active" title="Show or hide time-domain annotations">
                 <span class="ann-dot"></span>
                 Annotations
@@ -213,6 +224,15 @@
         <div class="overview-wrap">
           <canvas id="overviewCanvas" class="overview-canvas" height="36"></canvas>
           <div class="overview-hint">Drag across any channel to zoom in · Drag overview bar to pan · Double click to fit all</div>
+        </div>
+
+        <!-- Channel Comparison Bar (shown when Channel Comparison is active) -->
+        <div id="compareHeaderBar" class="compare-header-bar hidden">
+          <span class="toolbar-label">Channel Comparison · All Sensors</span>
+          <div class="compare-scale-actions">
+            <button id="compareScaleIndBtn" type="button" class="scale-btn" title="Scale each channel independently to its own range in the selected window">Scale Individual</button>
+            <button id="compareScaleAllBtn" type="button" class="scale-btn" title="Scale all channels to a shared Y-axis to compare volume differences">Scale All</button>
+          </div>
         </div>
 
         <!-- 4 Channel Cards Container -->

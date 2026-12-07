@@ -12,6 +12,9 @@
     viewMode: 'time', // 'time' | 'spectrogram'
     freqMax: 2500, // 2500 | 6000 | 'full'
     showAnnotations: true,
+    compareMode: false,
+    compareScaleMode: 'none', // 'none' | 'individual' | 'all'
+    sharedCompareStats: null, // { rawPeak, dspLim, specMaxDbRaw, specMaxDbDsp }
     viewStartSec: 0,
     viewEndSec: 0,
     hoverSec: null,
@@ -20,6 +23,7 @@
     hoverDb: null,
     dragZoom: null, // { channelIdx, startX, currentX }
     scaledChannels: new Set(),
+    openAnalyticsChannels: new Set(),
     channelGains: new Map(), // channelIdx -> gain multiplier
     playback: null, // { ctx, source, gainNode, channelIdx, startSec, endSec, currentSec, startedAtCtxTime, rafId }
     specCache: new Map(), // key -> spectrogram matrix
@@ -103,12 +107,16 @@
     emptyState: document.getElementById('emptyState'),
     activeViewer: document.getElementById('activeViewer'),
     freqRangeGroup: document.getElementById('freqRangeGroup'),
+    compareChannelsBtn: document.getElementById('compareChannelsBtn'),
     toggleAnnotationsBtn: document.getElementById('toggleAnnotationsBtn'),
     viewerSubbar: document.getElementById('viewerSubbar'),
     overlayLegend: document.getElementById('overlayLegend'),
     annotationsPanel: document.getElementById('annotationsPanel'),
     annotationChips: document.getElementById('annotationChips'),
     overviewCanvas: document.getElementById('overviewCanvas'),
+    compareHeaderBar: document.getElementById('compareHeaderBar'),
+    compareScaleIndBtn: document.getElementById('compareScaleIndBtn'),
+    compareScaleAllBtn: document.getElementById('compareScaleAllBtn'),
     channelsGrid: document.getElementById('channelsGrid'),
     metadataBody: document.getElementById('metadataBody'),
     driveBtn: document.getElementById('driveBtn'),
@@ -228,6 +236,9 @@
       state.hoverSec = null;
       state.specCache.clear();
       state.scaledChannels.clear();
+      state.compareScaleMode = 'none';
+      state.sharedCompareStats = null;
+      state.openAnalyticsChannels.clear();
 
       // Update signal mode availability if needed
       const hasRaw = recording.channels.some((c) => !!c.raw);
@@ -311,9 +322,7 @@
         chip.title = `Zoom to ${ann.label} (${ann.start.toFixed(2)}s – ${ann.end.toFixed(2)}s)`;
         chip.innerHTML = `<span class="ann-dot" style="opacity:1;background:${colors.solid}"></span><span>${escapeHtml(ann.label)}</span><span style="opacity:0.75">${ann.start.toFixed(2)}s – ${ann.end.toFixed(2)}s</span>`;
         chip.addEventListener('click', () => {
-          const span = Math.max(0.1, ann.end - ann.start);
-          const pad = Math.min(0.45, span * 0.05);
-          setZoomWindow(ann.start - pad, ann.end + pad);
+          setZoomWindow(ann.start, ann.end);
         });
         els.annotationChips.appendChild(chip);
       });
@@ -441,9 +450,31 @@
         renderChannel(idx);
       });
 
+      const analyticsBtn = document.createElement('button');
+      analyticsBtn.type = 'button';
+      analyticsBtn.className = 'analytics-btn';
+      analyticsBtn.textContent = 'Open Analytics';
+      analyticsBtn.title = 'Show basic signal statistics and run analytics for this channel';
+      analyticsBtn.addEventListener('click', () => {
+        if (state.openAnalyticsChannels.has(idx)) {
+          state.openAnalyticsChannels.delete(idx);
+          analyticsBtn.classList.remove('active');
+          analyticsBtn.textContent = 'Open Analytics';
+          analyticsDrawer.classList.add('hidden');
+        } else {
+          state.openAnalyticsChannels.add(idx);
+          analyticsBtn.classList.add('active');
+          analyticsBtn.textContent = 'Close Analytics';
+          analyticsDrawer.classList.remove('hidden');
+          cardObj.lastAnalyticsKey = null;
+          updateChannelAnalytics(idx);
+        }
+      });
+
       rightGroup.appendChild(statsEl);
       rightGroup.appendChild(audioControls);
       rightGroup.appendChild(scaleBtn);
+      rightGroup.appendChild(analyticsBtn);
 
       header.appendChild(titleGroup);
       header.appendChild(rightGroup);
@@ -507,6 +538,9 @@
       scrubBar.appendChild(scrubSlider);
       scrubBar.appendChild(scrubEndEl);
 
+      const plotCol = document.createElement('div');
+      plotCol.className = 'channel-plot-col';
+
       const canvasWrap = document.createElement('div');
       canvasWrap.className = 'channel-canvas-wrap';
 
@@ -517,14 +551,66 @@
       tooltip.className = 'hover-tooltip';
 
       canvasWrap.appendChild(canvas);
-      canvasWrap.appendChild(tooltip);
+      plotCol.appendChild(canvasWrap);
+      plotCol.appendChild(tooltip);
+
+      // Expandable Analytics Drawer
+      const analyticsDrawer = document.createElement('div');
+      analyticsDrawer.className = 'analytics-drawer hidden';
+
+      const analyticsHead = document.createElement('div');
+      analyticsHead.className = 'analytics-drawer-head';
+
+      const analyticsTitleGroup = document.createElement('div');
+      analyticsTitleGroup.className = 'analytics-title-group';
+
+      const analyticsTitle = document.createElement('span');
+      analyticsTitle.className = 'analytics-drawer-title';
+      analyticsTitle.textContent = 'Basic Signal Statistics';
+
+      const analyticsWarning = document.createElement('div');
+      analyticsWarning.className = 'analytics-warning hidden';
+      analyticsWarning.setAttribute('role', 'alert');
+
+      analyticsTitleGroup.appendChild(analyticsTitle);
+      analyticsTitleGroup.appendChild(analyticsWarning);
+
+      const analyticsRangeNote = document.createElement('span');
+      analyticsRangeNote.className = 'analytics-range-note';
+
+      analyticsHead.appendChild(analyticsTitleGroup);
+      analyticsHead.appendChild(analyticsRangeNote);
+
+      const analyticsStatsWrap = document.createElement('div');
+      analyticsStatsWrap.className = 'analytics-stats-wrap';
+
+      analyticsDrawer.appendChild(analyticsHead);
+      analyticsDrawer.appendChild(analyticsStatsWrap);
 
       card.appendChild(header);
       card.appendChild(scrubBar);
-      card.appendChild(canvasWrap);
+      card.appendChild(plotCol);
+      card.appendChild(analyticsDrawer);
       els.channelsGrid.appendChild(card);
 
-      const cardObj = { card, canvas, canvasWrap, statsEl, tooltip, playBtn, scrubBar, scrubSlider, scrubCurrentEl, scrubEndEl, idx };
+      const cardObj = {
+        card,
+        canvas,
+        canvasWrap,
+        statsEl,
+        tooltip,
+        playBtn,
+        scrubBar,
+        scrubSlider,
+        scrubCurrentEl,
+        scrubEndEl,
+        analyticsDrawer,
+        analyticsRangeNote,
+        analyticsStatsWrap,
+        analyticsWarning,
+        lastAnalyticsKey: null,
+        idx,
+      };
       state.channelCards.push(cardObj);
 
       attachCanvasInteractions(cardObj);
@@ -587,6 +673,11 @@
 
     els.freqRangeGroup.classList.toggle('hidden', state.viewMode !== 'spectrogram');
     els.viewerSubbar.classList.toggle('hidden', state.signalMode !== 'overlay');
+    els.compareChannelsBtn.classList.toggle('active', state.compareMode);
+    els.compareHeaderBar.classList.toggle('hidden', !state.compareMode);
+    els.compareScaleIndBtn.classList.toggle('active', state.compareScaleMode === 'individual');
+    els.compareScaleAllBtn.classList.toggle('active', state.compareScaleMode === 'all');
+    els.channelsGrid.classList.toggle('compare-mode', state.compareMode);
     els.toggleAnnotationsBtn.classList.toggle('active', state.showAnnotations);
     els.annotationsPanel.classList.toggle('annotations-off', !state.showAnnotations);
   }
@@ -635,16 +726,48 @@
         const id = Number(chip.dataset.annId);
         const ann = state.recording.annotations.find((a) => a.id === id);
         if (!ann) return;
-        const span = Math.max(0.1, ann.end - ann.start);
-        const pad = Math.min(0.45, span * 0.05);
-        const targetStart = Math.max(0, ann.start - pad);
-        const targetEnd = Math.min(state.recording.duration, ann.end + pad);
-        const isFocused = Math.abs(state.viewStartSec - targetStart) < 0.08 && Math.abs(state.viewEndSec - targetEnd) < 0.08;
+        const targetStart = Math.max(0, ann.start);
+        const targetEnd = Math.min(state.recording.duration, ann.end);
+        const isFocused = Math.abs(state.viewStartSec - targetStart) < 0.05 && Math.abs(state.viewEndSec - targetEnd) < 0.05;
         chip.classList.toggle('active', isFocused);
       });
     }
+    computeSharedCompareStats();
     renderOverview();
     state.channelCards.forEach((c) => renderChannel(c.idx));
+  }
+
+  function computeSharedCompareStats() {
+    state.sharedCompareStats = null;
+    if (!state.recording || !state.compareMode || state.compareScaleMode !== 'all') return;
+
+    const rec = state.recording;
+    const sr = rec.sampleRate;
+    const startIdx = Math.max(0, Math.floor(state.viewStartSec * sr));
+    const endIdx = Math.min(rec.sampleCount, Math.ceil(state.viewEndSec * sr));
+
+    let maxRawPeak = 1e-6;
+    let maxDspPeak = 1e-6;
+    const rawSegs = [];
+    const dspSegs = [];
+
+    for (let i = 0; i < rec.channels.length; i++) {
+      const ch = rec.channels[i];
+      const cs = state.channelStats[i];
+      if (ch.raw && cs.rawStats) {
+        const seg = window.SignalDsp.computeSegmentStats(ch.raw, cs.rawStats, startIdx, endIdx);
+        rawSegs[i] = seg;
+        if (seg.peakAbsCentered > maxRawPeak) maxRawPeak = seg.peakAbsCentered;
+      }
+      if (ch.dsp && cs.dspStats) {
+        const seg = window.SignalDsp.computeSegmentStats(ch.dsp, cs.dspStats, startIdx, endIdx);
+        dspSegs[i] = seg;
+        const pk = Math.max(Math.abs(seg.min), Math.abs(seg.max));
+        if (pk > maxDspPeak) maxDspPeak = pk;
+      }
+    }
+
+    state.sharedCompareStats = { maxRawPeak, maxDspPeak, rawSegs, dspSegs };
   }
 
   /* ------------------------------------------------------------------------
@@ -755,30 +878,49 @@
     const sr = rec.sampleRate;
     const startIdx = Math.max(0, Math.floor(state.viewStartSec * sr));
     const endIdx = Math.min(rec.sampleCount, Math.ceil(state.viewEndSec * sr));
-    const isScaled = state.scaledChannels.has(idx);
+    const scaleMode = state.compareMode
+      ? state.compareScaleMode
+      : (state.scaledChannels.has(idx) ? 'individual' : 'none');
 
-    const activeRawStats = isScaled && ch.raw
-      ? window.SignalDsp.computeSegmentStats(ch.raw, chStats.rawStats, startIdx, endIdx)
-      : chStats.rawStats;
-    const activeDspStats = isScaled && ch.dsp
-      ? window.SignalDsp.computeSegmentStats(ch.dsp, chStats.dspStats, startIdx, endIdx)
-      : chStats.dspStats;
+    let activeRawStats = chStats.rawStats;
+    let activeDspStats = chStats.dspStats;
+    if (scaleMode === 'individual') {
+      if (ch.raw) activeRawStats = window.SignalDsp.computeSegmentStats(ch.raw, chStats.rawStats, startIdx, endIdx);
+      if (ch.dsp) activeDspStats = window.SignalDsp.computeSegmentStats(ch.dsp, chStats.dspStats, startIdx, endIdx);
+    } else if (scaleMode === 'all' && state.sharedCompareStats) {
+      const sh = state.sharedCompareStats;
+      if (ch.raw && sh.rawSegs[idx]) {
+        activeRawStats = {
+          min: sh.rawSegs[idx].mean - sh.maxRawPeak,
+          max: sh.rawSegs[idx].mean + sh.maxRawPeak,
+          mean: sh.rawSegs[idx].mean,
+          peakAbsCentered: sh.maxRawPeak,
+        };
+      }
+      if (ch.dsp && sh.dspSegs[idx]) {
+        activeDspStats = {
+          min: -sh.maxDspPeak,
+          max: sh.maxDspPeak,
+          mean: 0,
+          peakAbsCentered: sh.maxDspPeak,
+        };
+      }
+    }
 
-    // Update header stats badge
-    const scalePrefix = isScaled ? 'Scaled · ' : '';
-    if (state.signalMode === 'raw' && activeRawStats) {
-      statsEl.textContent = `${scalePrefix}ADC ${Math.round(activeRawStats.min)}–${Math.round(activeRawStats.max)}`;
-    } else if (state.signalMode === 'dsp' && activeDspStats) {
-      const peak = Math.max(Math.abs(activeDspStats.min), Math.abs(activeDspStats.max));
-      statsEl.textContent = `${scalePrefix}Peak ${peak < 0.05 ? peak.toFixed(4) : peak.toFixed(3)}`;
-    } else if (activeRawStats && activeDspStats) {
-      statsEl.textContent = isScaled ? 'Scaled to Segment' : 'Normalized Comparison';
+    // Update header stats badge (always reflects the recording's actual signal range/peak)
+    if (state.signalMode === 'raw' && chStats.rawStats) {
+      statsEl.textContent = `ADC ${Math.round(chStats.rawStats.min)}–${Math.round(chStats.rawStats.max)}`;
+    } else if (state.signalMode === 'dsp' && chStats.dspStats) {
+      const peak = Math.max(Math.abs(chStats.dspStats.min), Math.abs(chStats.dspStats.max));
+      statsEl.textContent = `Peak ${peak < 0.05 ? peak.toFixed(4) : peak.toFixed(3)}`;
+    } else if (chStats.rawStats && chStats.dspStats) {
+      statsEl.textContent = 'Normalized Comparison';
     }
 
     if (state.viewMode === 'time') {
       drawTimeDomainChannel(ctx, w, h, plotW, plotH, rec, ch, chStats, activeRawStats, activeDspStats);
     } else {
-      drawSpectrogramChannel(ctx, w, h, plotW, plotH, rec, ch, idx, isScaled);
+      drawSpectrogramChannel(ctx, w, h, plotW, plotH, rec, ch, idx, scaleMode);
     }
 
     // Selection drag-zoom box
@@ -840,7 +982,159 @@
     // Tooltip readout for this channel
     updateChannelTooltip(tooltip, ch, chStats, idx);
 
+    // Refresh analytics stats if this channel's analytics drawer is open
+    if (state.openAnalyticsChannels.has(idx)) {
+      updateChannelAnalytics(idx);
+    }
+
     ctx.restore();
+  }
+
+  function formatStatNum(val, isRaw) {
+    if (!Number.isFinite(val)) return '—';
+    if (isRaw) return Math.abs(val) >= 100 ? val.toFixed(1) : val.toFixed(2);
+    const abs = Math.abs(val);
+    if (abs === 0) return '0.0000';
+    if (abs < 0.01) return val.toFixed(5);
+    if (abs < 1) return val.toFixed(4);
+    return val.toFixed(3);
+  }
+
+  function renderStatGroupHtml(title, dotColor, stats, isRaw) {
+    if (!stats) return '';
+    const items = [
+      {
+        label: 'Mean',
+        value: formatStatNum(stats.mean, isRaw),
+        desc: 'Average signal level in this window (baseline offset).',
+        formula: 'μ = (1/N) Σ xᵢ',
+      },
+      {
+        label: 'RMS',
+        value: formatStatNum(stats.rms, isRaw),
+        desc: isRaw
+          ? 'Average signal strength or loudness after removing the sensor baseline.'
+          : 'Average signal strength or loudness over the selected window.',
+        formula: isRaw ? '√[(1/N) Σ (xᵢ − μ)²]' : '√[(1/N) Σ xᵢ²]',
+      },
+      {
+        label: 'Std. Dev',
+        value: formatStatNum(stats.std, isRaw),
+        desc: 'How widely the signal fluctuates around its average level.',
+        formula: 'σ = √[(1/N) Σ (xᵢ − μ)²]',
+      },
+      {
+        label: 'Min',
+        value: formatStatNum(stats.min, isRaw),
+        desc: 'Lowest value reached in this time window.',
+        formula: 'min(xᵢ)',
+      },
+      {
+        label: 'Max',
+        value: formatStatNum(stats.max, isRaw),
+        desc: 'Highest value reached in this time window.',
+        formula: 'max(xᵢ)',
+      },
+      {
+        label: 'Peak-to-Peak',
+        value: formatStatNum(stats.peakToPeak, isRaw),
+        desc: 'Total height from the lowest dip to the highest peak.',
+        formula: 'Max − Min',
+      },
+      {
+        label: 'Zero-Cross Rate',
+        value: `${stats.zcrHz.toFixed(1)} Hz`,
+        desc: 'How many times per second the signal crosses its center line (tracks pitch & noisiness).',
+        formula: 'crossings / (2 · Δt)',
+      },
+      {
+        label: 'Crest Factor',
+        value: stats.crestFactor.toFixed(2),
+        desc: 'How spiky the sound is compared to its average loudness (higher for coughs or taps).',
+        formula: 'Peak / RMS',
+      },
+    ];
+
+    return `
+      <div class="stats-signal-block">
+        <div class="stats-signal-heading">
+          <span class="stats-signal-dot" style="background:${dotColor}"></span>
+          <span>${escapeHtml(title)}</span>
+        </div>
+        <div class="stats-grid">
+          ${items
+            .map(
+              (it) => `
+              <div class="stat-card" tabindex="0">
+                <div class="stat-label">${escapeHtml(it.label)}</div>
+                <div class="stat-value">${escapeHtml(it.value)}</div>
+                <div class="stat-popover" role="tooltip">
+                  <div class="stat-pop-desc">${escapeHtml(it.desc)}</div>
+                  <div class="stat-pop-formula">${escapeHtml(it.formula)}</div>
+                </div>
+              </div>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function updateChannelAnalytics(idx) {
+    const cardObj = state.channelCards[idx];
+    if (!cardObj || !state.recording) return;
+    const rec = state.recording;
+    const ch = rec.channels[idx];
+    const sr = rec.sampleRate;
+    const startIdx = Math.max(0, Math.floor(state.viewStartSec * sr));
+    const endIdx = Math.min(rec.sampleCount, Math.ceil(state.viewEndSec * sr));
+    const key = `${idx}:${state.signalMode}:${startIdx}:${endIdx}`;
+    if (cardObj.lastAnalyticsKey === key) return;
+    cardObj.lastAnalyticsKey = key;
+
+    const spanSec = Math.max(0, state.viewEndSec - state.viewStartSec);
+    cardObj.analyticsRangeNote.textContent = `Highlighted Range: ${formatTime(state.viewStartSec)} – ${formatTime(state.viewEndSec)} (${spanSec.toFixed(2)} s · ${(endIdx - startIdx).toLocaleString()} samples)`;
+
+    let html = '';
+    if ((state.signalMode === 'raw' || state.signalMode === 'overlay') && ch.raw) {
+      const rawStats = window.SignalDsp.computeDetailedStats(ch.raw, startIdx, endIdx, sr, false);
+      const rawColor = state.signalMode === 'overlay' ? getCssVar('--swatch-raw-overlay') : getCssVar('--signal-raw');
+      html += renderStatGroupHtml('Raw Signal (ADC Counts)', rawColor, rawStats, true);
+    }
+    if ((state.signalMode === 'dsp' || state.signalMode === 'overlay') && ch.dsp) {
+      const dspStats = window.SignalDsp.computeDetailedStats(ch.dsp, startIdx, endIdx, sr, true);
+      const dspColor = state.signalMode === 'overlay' ? getCssVar('--swatch-dsp-overlay') : getCssVar('--signal-dsp');
+      html += renderStatGroupHtml('DSP Filtered Signal', dspColor, dspStats, false);
+    }
+
+    cardObj.analyticsStatsWrap.innerHTML = html;
+    cardObj.analyticsStatsWrap.querySelectorAll('.stat-card').forEach((sc) => {
+      sc.addEventListener('mouseenter', () => {
+        const rect = sc.getBoundingClientRect();
+        sc.classList.toggle('popover-align-right', rect.left + 250 > window.innerWidth - 16);
+      });
+    });
+
+    // Live unannotated-time warning next to "Basic Signal Statistics"
+    const cov = window.SignalDsp.checkAnnotationCoverage(
+      rec.annotations,
+      state.viewStartSec,
+      state.viewEndSec
+    );
+    if (cov.hasUnannotated) {
+      cardObj.analyticsWarning.innerHTML = `
+        <svg class="danger-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-label="Danger">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <span>Selected time window contains unannotated data</span>
+      `;
+      cardObj.analyticsWarning.classList.remove('hidden');
+    } else {
+      cardObj.analyticsWarning.classList.add('hidden');
+      cardObj.analyticsWarning.innerHTML = '';
+    }
   }
 
   function drawTimeAxesAndGrid(ctx, plotW, plotH, yTicks) {
@@ -890,10 +1184,9 @@
     }
   }
 
-  function drawAnnotationsOverlay(ctx, plotW, plotH, rec, compactBadgesOnly) {
+  function drawAnnotationBands(ctx, plotW, plotH, rec, compactBadgesOnly) {
     if (!state.showAnnotations || !rec.annotations.length) return;
     const span = Math.max(1e-6, state.viewEndSec - state.viewStartSec);
-    const pillBg = getCssVar('--bg-surface');
 
     ctx.save();
     ctx.beginPath();
@@ -917,36 +1210,49 @@
         ctx.fillStyle = colors.fill;
         ctx.fillRect(cx0, PAD.top, bandW, 24);
       }
+    });
 
-      // Pill badge for annotation label (fit within its own band so adjacent labels never collide)
+    ctx.restore();
+  }
+
+  function drawAnnotationBadges(ctx, plotW, plotH, rec) {
+    if (!state.showAnnotations || !rec.annotations.length || state.hoverSec === null) return;
+    if (state.hoverSec < state.viewStartSec || state.hoverSec > state.viewEndSec) return;
+
+    const span = Math.max(1e-6, state.viewEndSec - state.viewStartSec);
+    const pillBg = getCssVar('--bg-surface');
+    const hoverX = PAD.left + ((state.hoverSec - state.viewStartSec) / span) * plotW;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PAD.left, PAD.top, plotW, plotH);
+    ctx.clip();
+
+    rec.annotations.forEach((ann, annIdx) => {
+      if (state.hoverSec < ann.start || state.hoverSec > ann.end) return;
+      if (ann.end < state.viewStartSec || ann.start > state.viewEndSec) return;
+      const colors = getAnnotationColors(annIdx);
+
       ctx.font = '600 11px Inter, sans-serif';
-      const maxBadgeW = bandW - 10;
-      if (maxBadgeW >= 38) {
-        let displayLabel = ann.label;
-        let labelW = ctx.measureText(displayLabel).width;
-        if (labelW + 16 > maxBadgeW) {
-          while (displayLabel.length > 2 && ctx.measureText(`${displayLabel}…`).width + 16 > maxBadgeW) {
-            displayLabel = displayLabel.slice(0, -1);
-          }
-          displayLabel = `${displayLabel.trimEnd()}…`;
-          labelW = ctx.measureText(displayLabel).width;
-        }
-        const badgeW = Math.min(maxBadgeW, labelW + 16);
-        const badgeH = 20;
-        const bx = Math.min(PAD.left + plotW - badgeW - 6, cx0 + 5);
-        const by = PAD.top + 6;
-        ctx.fillStyle = pillBg;
-        ctx.strokeStyle = colors.stroke;
-        ctx.lineWidth = 1;
-        roundRect(ctx, bx, by, badgeW, badgeH, 10);
-        ctx.fill();
-        ctx.stroke();
+      const labelW = ctx.measureText(ann.label).width;
+      const badgeW = Math.min(plotW - 12, labelW + 18);
+      const badgeH = 22;
+      const bx = Math.max(PAD.left + 6, Math.min(PAD.left + plotW - badgeW - 6, hoverX - badgeW / 2));
+      const by = PAD.top + 6;
 
-        ctx.fillStyle = colors.text;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(displayLabel, bx + 8, by + badgeH / 2 + 0.5);
-      }
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = pillBg;
+      ctx.strokeStyle = colors.stroke;
+      ctx.lineWidth = 1.25;
+      roundRect(ctx, bx, by, badgeW, badgeH, 11);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = colors.text;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ann.label, bx + 9, by + badgeH / 2 + 0.5);
     });
 
     ctx.restore();
@@ -1035,8 +1341,9 @@
         { normY: 0.9, label: Math.round(yMin + (yMax - yMin) * 0.1).toString() },
       ];
       drawTimeAxesAndGrid(ctx, plotW, plotH, yTicks);
-      drawAnnotationsOverlay(ctx, plotW, plotH, rec, false);
-      drawWaveformSeries(ctx, plotW, plotH, ch.raw, chStats.rawStats, startIdx, endIdx, yMin, yMax, getCssVar('--signal-raw'), 0.92);
+      drawAnnotationBands(ctx, plotW, plotH, rec, false);
+      drawWaveformSeries(ctx, plotW, plotH, ch.raw, chStats.rawStats, startIdx, endIdx, yMin, yMax, getCssVar('--signal-raw'), 0.72);
+      drawAnnotationBadges(ctx, plotW, plotH, rec);
     } else if (state.signalMode === 'dsp' && ch.dsp && activeDspStats) {
       const s = activeDspStats;
       const lim = Math.max(Math.abs(s.min), Math.abs(s.max), 1e-6) * 1.12;
@@ -1046,8 +1353,9 @@
         { normY: 0.9, label: formatAmplitudeTick(-lim * 0.8) },
       ];
       drawTimeAxesAndGrid(ctx, plotW, plotH, yTicks);
-      drawAnnotationsOverlay(ctx, plotW, plotH, rec, false);
-      drawWaveformSeries(ctx, plotW, plotH, ch.dsp, chStats.dspStats, startIdx, endIdx, -lim, lim, getCssVar('--signal-dsp'), 0.94);
+      drawAnnotationBands(ctx, plotW, plotH, rec, false);
+      drawWaveformSeries(ctx, plotW, plotH, ch.dsp, chStats.dspStats, startIdx, endIdx, -lim, lim, getCssVar('--signal-dsp'), 0.74);
+      drawAnnotationBadges(ctx, plotW, plotH, rec);
     } else if (state.signalMode === 'overlay') {
       yTicks = [
         { normY: 0.1, label: '+0.8' },
@@ -1055,14 +1363,14 @@
         { normY: 0.9, label: '-0.8' },
       ];
       drawTimeAxesAndGrid(ctx, plotW, plotH, yTicks);
-      drawAnnotationsOverlay(ctx, plotW, plotH, rec, false);
+      drawAnnotationBands(ctx, plotW, plotH, rec, false);
 
       if (ch.raw && activeRawStats) {
         const padAmp = activeRawStats.peakAbsCentered * 1.12;
         drawWaveformSeries(
           ctx, plotW, plotH, ch.raw, chStats.rawStats, startIdx, endIdx,
           activeRawStats.mean - padAmp, activeRawStats.mean + padAmp,
-          getCssVar('--signal-raw-overlay'), 1.0
+          getCssVar('--signal-raw-overlay'), 0.88
         );
       }
       if (ch.dsp && activeDspStats) {
@@ -1070,9 +1378,10 @@
         drawWaveformSeries(
           ctx, plotW, plotH, ch.dsp, chStats.dspStats, startIdx, endIdx,
           -lim, lim,
-          getCssVar('--signal-dsp-overlay'), 1.0
+          getCssVar('--signal-dsp-overlay'), 0.88
         );
       }
+      drawAnnotationBadges(ctx, plotW, plotH, rec);
     }
   }
 
@@ -1084,7 +1393,19 @@
     return spec;
   }
 
-  function paintSpectrogramBand(ctx, spec, x, y, bandW, bandH, maxFreqHz, isScaled) {
+  function getSpecLocalMaxDb(spec, maxBin) {
+    let mx = -160;
+    for (let col = 0; col < spec.cols; col++) {
+      const colBase = col * spec.bins;
+      for (let b = 1; b <= maxBin; b++) {
+        const v = spec.dbData[colBase + b];
+        if (v > mx) mx = v;
+      }
+    }
+    return mx;
+  }
+
+  function paintSpectrogramBand(ctx, spec, x, y, bandW, bandH, maxFreqHz, scaleMode, sharedMaxDb) {
     const nyquist = spec.sampleRate / 2;
     const clampedMaxFreq = Math.min(nyquist, maxFreqHz);
     const maxBin = Math.max(2, Math.min(spec.bins - 1, Math.round((clampedMaxFreq / nyquist) * (spec.bins - 1))));
@@ -1100,17 +1421,12 @@
     const lut = state.colormapLut;
 
     let localMaxDb = spec.maxDb;
-    if (isScaled) {
-      localMaxDb = -160;
-      for (let col = 0; col < spec.cols; col++) {
-        const colBase = col * spec.bins;
-        for (let b = 1; b <= maxBin; b++) {
-          const v = spec.dbData[colBase + b];
-          if (v > localMaxDb) localMaxDb = v;
-        }
-      }
+    if (scaleMode === 'all' && Number.isFinite(sharedMaxDb)) {
+      localMaxDb = sharedMaxDb;
+    } else if (scaleMode === 'individual') {
+      localMaxDb = getSpecLocalMaxDb(spec, maxBin);
     }
-    const minDb = isScaled ? localMaxDb - 48 : spec.minDb;
+    const minDb = scaleMode !== 'none' ? localMaxDb - 52 : spec.minDb;
     const dbRange = Math.max(1, localMaxDb - minDb);
 
     for (let py = 0; py < ih; py++) {
@@ -1146,7 +1462,7 @@
     return `${Math.round(hz)}`;
   }
 
-  function drawSpectrogramChannel(ctx, w, h, plotW, plotH, rec, ch, idx, isScaled) {
+  function drawSpectrogramChannel(ctx, w, h, plotW, plotH, rec, ch, idx, scaleMode) {
     const sr = rec.sampleRate;
     const nyquist = sr / 2;
     const maxFreqHz = state.freqMax === 'full' ? nyquist : Math.min(nyquist, state.freqMax);
@@ -1158,14 +1474,33 @@
       state.colormapLut = window.SignalDsp.buildColormapLut(state.theme);
     }
 
+    let sharedMaxDbRaw = null;
+    let sharedMaxDbDsp = null;
+    if (scaleMode === 'all') {
+      const dummySpecBins = 1025;
+      const maxBin = Math.max(2, Math.min(dummySpecBins - 1, Math.round((maxFreqHz / nyquist) * (dummySpecBins - 1))));
+      rec.channels.forEach((c, ci) => {
+        if ((state.signalMode === 'raw' || state.signalMode === 'overlay') && c.raw) {
+          const sp = getCachedSpectrogram(ci, 'raw', c.raw, sr, startIdx, endIdx, targetCols);
+          const m = getSpecLocalMaxDb(sp, maxBin);
+          if (sharedMaxDbRaw === null || m > sharedMaxDbRaw) sharedMaxDbRaw = m;
+        }
+        if ((state.signalMode === 'dsp' || state.signalMode === 'overlay') && c.dsp) {
+          const sp = getCachedSpectrogram(ci, 'dsp', c.dsp, sr, startIdx, endIdx, targetCols);
+          const m = getSpecLocalMaxDb(sp, maxBin);
+          if (sharedMaxDbDsp === null || m > sharedMaxDbDsp) sharedMaxDbDsp = m;
+        }
+      });
+    }
+
     if (state.signalMode === 'overlay' && ch.raw && ch.dsp) {
       const gap = 8;
       const halfH = (plotH - gap) / 2;
       const specRaw = getCachedSpectrogram(idx, 'raw', ch.raw, sr, startIdx, endIdx, targetCols);
       const specDsp = getCachedSpectrogram(idx, 'dsp', ch.dsp, sr, startIdx, endIdx, targetCols);
 
-      paintSpectrogramBand(ctx, specRaw, PAD.left, PAD.top, plotW, halfH, maxFreqHz, isScaled);
-      paintSpectrogramBand(ctx, specDsp, PAD.left, PAD.top + halfH + gap, plotW, halfH, maxFreqHz, isScaled);
+      paintSpectrogramBand(ctx, specRaw, PAD.left, PAD.top, plotW, halfH, maxFreqHz, scaleMode, sharedMaxDbRaw);
+      paintSpectrogramBand(ctx, specDsp, PAD.left, PAD.top + halfH + gap, plotW, halfH, maxFreqHz, scaleMode, sharedMaxDbDsp);
 
       // Subtle micro-labels inside split overlay spectrogram
       ctx.font = '600 10px Inter, sans-serif';
@@ -1196,7 +1531,8 @@
       const key = useDsp ? 'dsp' : 'raw';
       if (samples) {
         const spec = getCachedSpectrogram(idx, key, samples, sr, startIdx, endIdx, targetCols);
-        paintSpectrogramBand(ctx, spec, PAD.left, PAD.top, plotW, plotH, maxFreqHz, isScaled);
+        const sharedDb = useDsp ? sharedMaxDbDsp : sharedMaxDbRaw;
+        paintSpectrogramBand(ctx, spec, PAD.left, PAD.top, plotW, plotH, maxFreqHz, scaleMode, sharedDb);
       }
 
       const textMuted = getCssVar('--text-muted');
@@ -1225,7 +1561,8 @@
       ctx.fillText(formatAxisTime(t, span), x, PAD.top + plotH + 7);
     }
 
-    drawAnnotationsOverlay(ctx, plotW, plotH, rec, true);
+    drawAnnotationBands(ctx, plotW, plotH, rec, true);
+    drawAnnotationBadges(ctx, plotW, plotH, rec);
   }
 
   function updateChannelTooltip(tooltip, ch, chStats, idx) {
@@ -1373,8 +1710,23 @@
       }
     });
 
-    canvas.addEventListener('dblclick', () => {
+    canvas.addEventListener('dblclick', (e) => {
       if (!state.recording) return;
+      const clickSec = clientXToSec(e.clientX);
+      const matching = state.recording.annotations
+        .filter((a) => clickSec >= a.start && clickSec <= a.end)
+        .sort((a, b) => (a.end - a.start) - (b.end - b.start));
+
+      if (matching.length > 0) {
+        const ann = matching[0];
+        const alreadyZoomed =
+          Math.abs(state.viewStartSec - ann.start) < 0.05 &&
+          Math.abs(state.viewEndSec - ann.end) < 0.05;
+        if (!alreadyZoomed) {
+          setZoomWindow(ann.start, ann.end);
+          return;
+        }
+      }
       setZoomWindow(0, state.recording.duration);
     });
 
@@ -1894,6 +2246,30 @@
       syncControlStates();
       renderAll();
     });
+  });
+
+  els.compareChannelsBtn.addEventListener('click', () => {
+    state.compareMode = !state.compareMode;
+    if (state.compareMode) {
+      stopPlayback();
+    }
+    syncControlStates();
+    resizeAllCanvases();
+    renderAll();
+  });
+
+  els.compareScaleIndBtn.addEventListener('click', () => {
+    if (!state.recording) return;
+    state.compareScaleMode = state.compareScaleMode === 'individual' ? 'none' : 'individual';
+    syncControlStates();
+    renderAll();
+  });
+
+  els.compareScaleAllBtn.addEventListener('click', () => {
+    if (!state.recording) return;
+    state.compareScaleMode = state.compareScaleMode === 'all' ? 'none' : 'all';
+    syncControlStates();
+    renderAll();
   });
 
   els.toggleAnnotationsBtn.addEventListener('click', () => {

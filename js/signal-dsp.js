@@ -333,9 +333,175 @@
     return lut;
   }
 
+  /**
+   * Computes basic time-domain signal statistics over [startIdx, endIdx).
+   * - For raw uint16 ADC signals, centered metrics (RMS, std, ZCR, crest) subtract the segment mean.
+   * - For zero-mean DSP float signals, RMS is computed directly around 0.
+   */
+  function computeDetailedStats(samples, startIdx, endIdx, sampleRate, isZeroMean = true) {
+    if (!samples || samples.length === 0) {
+      return null;
+    }
+    const n = samples.length;
+    const s0 = Math.max(0, Math.min(n - 1, startIdx));
+    const s1 = Math.max(s0 + 1, Math.min(n, endIdx));
+    const span = s1 - s0;
+    const sr = sampleRate > 0 ? sampleRate : 44000;
+    const durationSec = span / sr;
+
+    // Step smartly only on huge >1.5M-sample spans to stay <3ms
+    const step = span > 1500000 ? Math.floor(span / 750000) : 1;
+
+    let mn = Infinity;
+    let mx = -Infinity;
+    let sum = 0;
+    let count = 0;
+
+    for (let i = s0; i < s1; i += step) {
+      const v = samples[i];
+      if (v < mn) mn = v;
+      if (v > mx) mx = v;
+      sum += v;
+      count++;
+    }
+
+    const mean = count > 0 ? sum / count : 0;
+    const refCenter = isZeroMean ? 0 : mean;
+
+    let sumSq = 0;
+    let sumSqCentered = 0;
+    let peakAbs = 0;
+    let zeroCrossings = 0;
+    let prevSign = 0;
+
+    for (let i = s0; i < s1; i += step) {
+      const v = samples[i];
+      const centered = v - mean;
+      const refVal = v - refCenter;
+      sumSq += refVal * refVal;
+      sumSqCentered += centered * centered;
+      const absRef = Math.abs(refVal);
+      if (absRef > peakAbs) peakAbs = absRef;
+
+      const sign = centered > 0 ? 1 : (centered < 0 ? -1 : 0);
+      if (sign !== 0) {
+        if (prevSign !== 0 && sign !== prevSign) {
+          zeroCrossings++;
+        }
+        prevSign = sign;
+      }
+    }
+
+    const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+    const std = count > 0 ? Math.sqrt(sumSqCentered / count) : 0;
+    const peakToPeak = mx - mn;
+    const crestFactor = rms > 1e-9 ? peakAbs / rms : 0;
+    const zcrHz = durationSec > 1e-6 ? zeroCrossings / (2 * durationSec) * step : 0;
+
+    return {
+      sampleCount: span,
+      durationSec,
+      mean,
+      rms,
+      std,
+      min: mn,
+      max: mx,
+      peakAbs,
+      peakToPeak,
+      crestFactor,
+      zcrHz,
+    };
+  }
+
+  /**
+   * Checks whether [rangeStartSec, rangeEndSec] is completely covered by annotations.
+   * Returns { hasUnannotated, coveredSec, totalSec, unannotatedSec, coveredPct, intersectingLabels }.
+   */
+  function checkAnnotationCoverage(annotations, rangeStartSec, rangeEndSec) {
+    const start = Math.max(0, rangeStartSec);
+    const end = Math.max(start, rangeEndSec);
+    const totalSec = end - start;
+    if (totalSec <= 1e-6) {
+      return {
+        hasUnannotated: true,
+        coveredSec: 0,
+        totalSec: 0,
+        unannotatedSec: 0,
+        coveredPct: 0,
+        intersectingLabels: [],
+      };
+    }
+
+    if (!annotations || annotations.length === 0) {
+      return {
+        hasUnannotated: true,
+        coveredSec: 0,
+        totalSec,
+        unannotatedSec: totalSec,
+        coveredPct: 0,
+        intersectingLabels: [],
+      };
+    }
+
+    const intervals = [];
+    const labelsSet = new Set();
+    for (let i = 0; i < annotations.length; i++) {
+      const a = annotations[i];
+      const s = Math.max(start, a.start);
+      const e = Math.min(end, a.end);
+      if (e > s + 1e-4) {
+        intervals.push([s, e]);
+        labelsSet.add(a.label);
+      }
+    }
+
+    if (intervals.length === 0) {
+      return {
+        hasUnannotated: true,
+        coveredSec: 0,
+        totalSec,
+        unannotatedSec: totalSec,
+        coveredPct: 0,
+        intersectingLabels: [],
+      };
+    }
+
+    intervals.sort((a, b) => a[0] - b[0]);
+    const merged = [intervals[0].slice()];
+    for (let i = 1; i < intervals.length; i++) {
+      const cur = intervals[i];
+      const last = merged[merged.length - 1];
+      if (cur[0] <= last[1] + 0.005) {
+        if (cur[1] > last[1]) last[1] = cur[1];
+      } else {
+        merged.push(cur.slice());
+      }
+    }
+
+    let coveredSec = 0;
+    for (let i = 0; i < merged.length; i++) {
+      coveredSec += merged[i][1] - merged[i][0];
+    }
+    coveredSec = Math.min(totalSec, coveredSec);
+    const unannotatedSec = Math.max(0, totalSec - coveredSec);
+    const hasUnannotated = unannotatedSec > 0.02; // 20ms rounding tolerance
+    const coveredPct = Math.min(100, (coveredSec / totalSec) * 100);
+
+    return {
+      hasUnannotated,
+      coveredSec,
+      totalSec,
+      unannotatedSec,
+      coveredPct,
+      intersectingLabels: Array.from(labelsSet),
+    };
+  }
+
   global.SignalDsp = {
     computeSignalStatsAndMipmap,
     computeSegmentStats,
+    computeDetailedStats,
+    checkAnnotationCoverage,
     sampleEnvelope,
     computeSpectrogram,
     buildColormapLut,
