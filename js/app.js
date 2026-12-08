@@ -31,7 +31,17 @@
     specCache: new Map(), // key -> spectrogram matrix
     colormapLut: null,
     channelCards: [], // DOM + canvas refs
+    layoutOrder: null,
+    hiddenWindows: new Set(),
   };
+
+  const LAYOUT_WINDOWS = [
+    { id: 'toolbar', label: 'View Options' },
+    { id: 'annotations', label: 'Annotations' },
+    { id: 'overview', label: 'Overview Bar' },
+    { id: 'channels', label: 'Signal Channels' },
+    { id: 'metadata', label: 'Recording Metadata' },
+  ];
 
   // Distinct per-annotation color palette (light & dark variants)
   const ANNOTATION_PALETTE_LIGHT = [
@@ -60,35 +70,106 @@
     { solid: '#f87171', text: '#fca5a5', rgb: '248, 113, 113' },
   ];
 
+  const ANNOTATION_PALETTE_PASTEL = [
+    { solid: '#de6b98', text: '#7b214a', rgb: '222, 107, 152' },
+    { solid: '#5b8ee2', text: '#244785', rgb: '91, 142, 226' },
+    { solid: '#9b7be0', text: '#4a3185', rgb: '155, 123, 224' },
+    { solid: '#e6786b', text: '#852e24', rgb: '230, 120, 107' },
+    { solid: '#45a692', text: '#1d6658', rgb: '69, 166, 146' },
+    { solid: '#e09b52', text: '#7d4d16', rgb: '224, 155, 82' },
+    { solid: '#c976d6', text: '#6e287d', rgb: '201, 118, 214' },
+    { solid: '#4fb2c9', text: '#1b6375', rgb: '79, 178, 201' },
+    { solid: '#72b86a', text: '#32662c', rgb: '114, 184, 106' },
+    { solid: '#df6c84', text: '#82243a', rgb: '223, 108, 132' },
+  ];
+
+  const ANNOTATION_PALETTE_EARTH = [
+    { solid: '#c8925a', text: '#eed5b7', rgb: '200, 146, 90' },
+    { solid: '#6d94b0', text: '#c8dfee', rgb: '109, 148, 176' },
+    { solid: '#987c8c', text: '#e2cfd9', rgb: '152, 124, 140' },
+    { solid: '#b86e56', text: '#ecc3b6', rgb: '184, 110, 86' },
+    { solid: '#6f9e7d', text: '#c5e2cd', rgb: '111, 158, 125' },
+    { solid: '#cc9c5c', text: '#f0d8b6', rgb: '204, 156, 92' },
+    { solid: '#849a74', text: '#d4e2c9', rgb: '132, 154, 116' },
+    { solid: '#63969b', text: '#bfe2e6', rgb: '99, 150, 155' },
+    { solid: '#95a368', text: '#dbe4ba', rgb: '149, 163, 104' },
+    { solid: '#ad6556', text: '#e5bdb4', rgb: '173, 101, 86' },
+  ];
+
+  const ANNOTATION_PALETTE_HIGH_CONTRAST = [
+    { solid: '#ffd60a', text: '#ffffff', rgb: '255, 214, 10' },
+    { solid: '#38bdf8', text: '#ffffff', rgb: '56, 189, 248' },
+    { solid: '#c084fc', text: '#ffffff', rgb: '192, 132, 252' },
+    { solid: '#ff4d6d', text: '#ffffff', rgb: '255, 77, 109' },
+    { solid: '#00ff9d', text: '#ffffff', rgb: '0, 255, 157' },
+    { solid: '#ff9f1c', text: '#ffffff', rgb: '255, 159, 28' },
+    { solid: '#ff66ff', text: '#ffffff', rgb: '255, 102, 255' },
+    { solid: '#00f5d4', text: '#ffffff', rgb: '0, 245, 212' },
+    { solid: '#b8ff00', text: '#ffffff', rgb: '184, 255, 0' },
+    { solid: '#ff3b30', text: '#ffffff', rgb: '255, 59, 48' },
+  ];
+
+  const THEME_CONFIG = {
+    light: { label: 'Light', isDark: false, palette: ANNOTATION_PALETTE_LIGHT },
+    dark: { label: 'Dark', isDark: true, palette: ANNOTATION_PALETTE_DARK },
+    'high-contrast': { label: 'High Contrast', isDark: true, palette: ANNOTATION_PALETTE_HIGH_CONTRAST },
+    pastel: { label: 'Pastel', isDark: false, palette: ANNOTATION_PALETTE_PASTEL },
+    earth: { label: 'Earth Tones', isDark: true, palette: ANNOTATION_PALETTE_EARTH },
+  };
+
   function getAnnotationColors(index) {
-    const palette = state.theme === 'dark' ? ANNOTATION_PALETTE_DARK : ANNOTATION_PALETTE_LIGHT;
+    const cfg = THEME_CONFIG[state.theme] || THEME_CONFIG.light;
+    const palette = cfg.palette;
+    const alpha =
+      state.theme === 'high-contrast'
+        ? 0.24
+        : state.theme === 'pastel'
+          ? 0.22
+          : state.theme === 'earth'
+            ? 0.20
+            : 0.14;
+    const strokeAlpha =
+      state.theme === 'high-contrast'
+        ? 0.95
+        : state.theme === 'pastel' || state.theme === 'earth'
+          ? 0.84
+          : 0.78;
     if (index < palette.length) {
       const c = palette[index];
       return {
         solid: c.solid,
         text: c.text,
-        fill: `rgba(${c.rgb}, 0.14)`,
-        stroke: `rgba(${c.rgb}, 0.78)`,
-        pillBg: `rgba(${c.rgb}, 0.14)`,
+        fill: `rgba(${c.rgb}, ${alpha})`,
+        stroke: `rgba(${c.rgb}, ${strokeAlpha})`,
+        pillBg: `rgba(${c.rgb}, ${alpha})`,
       };
     }
     const hue = Math.round((index * 137.508) % 360);
-    const sat = state.theme === 'dark' ? 75 : 68;
-    const light = state.theme === 'dark' ? 66 : 45;
-    const textLight = state.theme === 'dark' ? 78 : 30;
+    const isDark = cfg.isDark;
+    const sat = isDark ? 78 : 66;
+    const light = isDark ? 66 : 48;
+    const textLight = state.theme === 'high-contrast' ? 96 : (isDark ? 78 : 30);
     return {
       solid: `hsl(${hue}, ${sat}%, ${light}%)`,
       text: `hsl(${hue}, ${sat}%, ${textLight}%)`,
-      fill: `hsla(${hue}, ${sat}%, ${light}%, 0.14)`,
-      stroke: `hsla(${hue}, ${sat}%, ${light}%, 0.78)`,
-      pillBg: `hsla(${hue}, ${sat}%, ${light}%, 0.14)`,
+      fill: `hsla(${hue}, ${sat}%, ${light}%, ${alpha})`,
+      stroke: `hsla(${hue}, ${sat}%, ${light}%, ${strokeAlpha})`,
+      pillBg: `hsla(${hue}, ${sat}%, ${light}%, ${alpha})`,
     };
   }
 
   // DOM References
   const els = {
     html: document.documentElement,
-    themeToggleBtn: document.getElementById('themeToggleBtn'),
+    helpBtn: document.getElementById('helpBtn'),
+    helpModal: document.getElementById('helpModal'),
+    helpCloseBtn: document.getElementById('helpCloseBtn'),
+    settingsBtn: document.getElementById('settingsBtn'),
+    settingsMenu: document.getElementById('settingsMenu'),
+    settingsCloseBtn: document.getElementById('settingsCloseBtn'),
+    resetLayoutBtn: document.getElementById('resetLayoutBtn'),
+    layoutEditorList: document.getElementById('layoutEditorList'),
+    activeThemeLabel: document.getElementById('activeThemeLabel'),
     fileInput: document.getElementById('fileInput'),
     dropZone: document.getElementById('dropZone'),
     uploadBtn: document.getElementById('uploadBtn'),
@@ -107,11 +188,11 @@
     errorBanner: document.getElementById('errorBanner'),
     emptyState: document.getElementById('emptyState'),
     activeViewer: document.getElementById('activeViewer'),
+    viewerToolbarWindow: document.getElementById('viewerToolbarWindow'),
+    toolbarPrimaryRow: document.getElementById('toolbarPrimaryRow'),
     freqRangeGroup: document.getElementById('freqRangeGroup'),
-    compareChannelsBtn: document.getElementById('compareChannelsBtn'),
     toggleAnnotationsBtn: document.getElementById('toggleAnnotationsBtn'),
     annotationsPanel: document.getElementById('annotationsPanel'),
-    minimizeAnnotationsBtn: document.getElementById('minimizeAnnotationsBtn'),
     annotationChips: document.getElementById('annotationChips'),
     overviewCanvas: document.getElementById('overviewCanvas'),
     compareHeaderBar: document.getElementById('compareHeaderBar'),
@@ -171,10 +252,148 @@
     return getComputedStyle(els.html).getPropertyValue(name).trim();
   }
 
+  function loadSavedLayoutOrder() {
+    const defaults = LAYOUT_WINDOWS.map((w) => w.id);
+    try {
+      const parsed = JSON.parse(localStorage.getItem('mddriven_layout_order') || 'null');
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((id, idx) => defaults.includes(id) && parsed.indexOf(id) === idx);
+        defaults.forEach((id) => {
+          if (!valid.includes(id)) valid.push(id);
+        });
+        return valid;
+      }
+    } catch (_) {}
+    return defaults;
+  }
+
+  function loadSavedHiddenWindows() {
+    const validIds = new Set(LAYOUT_WINDOWS.map((w) => w.id));
+    try {
+      const parsed = JSON.parse(localStorage.getItem('mddriven_hidden_windows') || '[]');
+      if (Array.isArray(parsed)) {
+        return new Set(parsed.filter((id) => validIds.has(id)));
+      }
+    } catch (_) {}
+    return new Set();
+  }
+
+  function applyWindowLayout() {
+    if (!els.activeViewer) return;
+    if (!state.layoutOrder) state.layoutOrder = loadSavedLayoutOrder();
+
+    state.layoutOrder.forEach((id) => {
+      const winEl = els.activeViewer.querySelector(`[data-window-id="${id}"]`);
+      if (!winEl) return;
+      els.activeViewer.appendChild(winEl);
+      winEl.classList.toggle('layout-window-hidden', state.hiddenWindows.has(id));
+    });
+
+    try {
+      localStorage.setItem('mddriven_layout_order', JSON.stringify(state.layoutOrder));
+      localStorage.setItem('mddriven_hidden_windows', JSON.stringify(Array.from(state.hiddenWindows)));
+    } catch (_) {}
+
+    if (state.recording && !els.activeViewer.classList.contains('hidden')) {
+      resizeAllCanvases();
+      renderAll();
+    }
+  }
+
+  let activeLayoutDrag = null;
+
+  function buildLayoutEditorList() {
+    if (!els.layoutEditorList) return;
+    if (!state.layoutOrder) state.layoutOrder = loadSavedLayoutOrder();
+    els.layoutEditorList.innerHTML = '';
+
+    const labelMap = new Map(LAYOUT_WINDOWS.map((w) => [w.id, w.label]));
+    state.layoutOrder.forEach((id) => {
+      const label = labelMap.get(id);
+      if (!label) return;
+      const isHidden = state.hiddenWindows.has(id);
+
+      const row = document.createElement('div');
+      row.className = `layout-editor-row${isHidden ? ' is-hidden-win' : ''}`;
+      row.dataset.windowId = id;
+      row.setAttribute('role', 'listitem');
+      row.title = 'Drag to reorder window';
+
+      const grip = document.createElement('span');
+      grip.className = 'layout-drag-grip';
+      grip.setAttribute('aria-hidden', 'true');
+      grip.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">' +
+        '<circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle>' +
+        '<circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle>' +
+        '<circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle>' +
+        '</svg>';
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'layout-vis-check';
+      checkbox.checked = !isHidden;
+      checkbox.setAttribute('aria-label', `Show ${label} window`);
+      checkbox.title = `Show or hide ${label}`;
+      checkbox.addEventListener('pointerdown', (e) => e.stopPropagation());
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) {
+          state.hiddenWindows.delete(id);
+        } else {
+          state.hiddenWindows.add(id);
+        }
+        row.classList.toggle('is-hidden-win', !checkbox.checked);
+        applyWindowLayout();
+      });
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'layout-win-name';
+      nameEl.textContent = label;
+
+      row.appendChild(grip);
+      row.appendChild(checkbox);
+      row.appendChild(nameEl);
+
+      row.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('.layout-vis-check')) return;
+        e.preventDefault();
+        activeLayoutDrag = { row };
+        row.classList.add('is-dragging');
+      });
+
+      els.layoutEditorList.appendChild(row);
+    });
+  }
+
+  function setSettingsMenuOpen(open) {
+    if (!els.settingsMenu || !els.settingsBtn) return;
+    els.settingsMenu.classList.toggle('hidden', !open);
+    els.settingsBtn.classList.toggle('active', open);
+    els.settingsBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function openHelpModal() {
+    setSettingsMenuOpen(false);
+    if (els.helpModal) els.helpModal.classList.remove('hidden');
+  }
+
+  function closeHelpModal() {
+    if (els.helpModal) els.helpModal.classList.add('hidden');
+  }
+
   function applyTheme(theme) {
-    state.theme = theme === 'dark' ? 'dark' : 'light';
+    const normalized = Object.prototype.hasOwnProperty.call(THEME_CONFIG, theme) ? theme : 'light';
+    const cfg = THEME_CONFIG[normalized];
+    state.theme = normalized;
     els.html.setAttribute('data-theme', state.theme);
-    els.themeToggleBtn.title = state.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+    if (els.activeThemeLabel) {
+      els.activeThemeLabel.textContent = cfg.label;
+    }
+    document.querySelectorAll('[data-theme-opt]').forEach((btn) => {
+      const isMatch = btn.dataset.themeOpt === state.theme;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-checked', String(isMatch));
+    });
     localStorage.setItem('mddriven_theme', state.theme);
     state.colormapLut = window.SignalDsp.buildColormapLut(state.theme);
     if (state.recording) {
@@ -724,16 +943,77 @@
     });
 
     els.freqRangeGroup.classList.toggle('hidden', state.viewMode !== 'spectrogram');
-    els.compareChannelsBtn.classList.toggle('active', state.compareMode);
+    const activeLayoutMode = state.compareMode ? 'compare' : 'analyze';
+    document.querySelectorAll('[data-layout-mode]').forEach((btn) => {
+      const active = btn.dataset.layoutMode === activeLayoutMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
     els.compareHeaderBar.classList.toggle('hidden', !state.compareMode);
     els.compareScaleIndBtn.classList.toggle('active', state.compareScaleMode === 'individual');
     els.compareScaleAllBtn.classList.toggle('active', state.compareScaleMode === 'all');
     els.channelsGrid.classList.toggle('compare-mode', state.compareMode);
     els.toggleAnnotationsBtn.classList.toggle('active', state.showAnnotations);
+    els.toggleAnnotationsBtn.setAttribute('aria-pressed', String(state.showAnnotations));
+    els.toggleAnnotationsBtn.setAttribute('aria-expanded', String(state.showAnnotations));
+    els.toggleAnnotationsBtn.title = state.showAnnotations
+      ? 'Hide annotations and minimize window'
+      : 'Show annotations and expand window';
     els.annotationsPanel.classList.toggle('annotations-off', !state.showAnnotations);
-    els.annotationsPanel.classList.toggle('minimized', state.annotationsMinimized);
-    els.minimizeAnnotationsBtn.setAttribute('aria-expanded', String(!state.annotationsMinimized));
-    els.minimizeAnnotationsBtn.title = state.annotationsMinimized ? 'Expand annotations' : 'Minimize annotations';
+    els.annotationsPanel.classList.toggle('minimized', !state.showAnnotations);
+    updateToolbarFit();
+  }
+
+  function updateToolbarFit() {
+    const row = els.toolbarPrimaryRow;
+    const toolbar = els.viewerToolbarWindow;
+    if (!row || !toolbar || els.activeViewer.classList.contains('hidden')) return;
+
+    const cs = window.getComputedStyle(toolbar);
+    const padX = parseFloat(cs.paddingLeft || '0') + parseFloat(cs.paddingRight || '0');
+    const availW = toolbar.clientWidth - padX;
+    if (availW <= 0) return;
+
+    const rowCs = window.getComputedStyle(row);
+    const gap = parseFloat(rowCs.columnGap || rowCs.gap || '10') || 10;
+    const groups = Array.from(row.children);
+    const fits = () => {
+      const total =
+        groups.reduce((acc, el) => acc + el.getBoundingClientRect().width, 0) +
+        Math.max(0, groups.length - 1) * gap;
+      return total <= availW - 1;
+    };
+
+    const applyGridCenter = () => {
+      if (groups.length < 3) return;
+      const leftW = groups[0].getBoundingClientRect().width;
+      const midW = groups[1].getBoundingClientRect().width;
+      const rightW = groups[2].getBoundingClientRect().width;
+      if (2 * Math.max(leftW, rightW) + midW + 2 * gap <= availW - 1) {
+        row.classList.add('is-grid-centered');
+      }
+    };
+
+    row.classList.remove('is-grid-centered', 'compact-mode-icons', 'compact-labels-hidden', 'compact-view-icons');
+    if (fits()) {
+      applyGridCenter();
+      return;
+    }
+
+    row.classList.add('compact-mode-icons');
+    if (fits()) {
+      applyGridCenter();
+      return;
+    }
+
+    row.classList.add('compact-labels-hidden');
+    if (fits()) {
+      applyGridCenter();
+      return;
+    }
+
+    row.classList.add('compact-view-icons');
+    applyGridCenter();
   }
 
   function setZoomWindow(startSec, endSec) {
@@ -768,6 +1048,7 @@
 
   function resizeAllCanvases() {
     if (!state.recording) return;
+    updateToolbarFit();
     resizeCanvas(els.overviewCanvas);
     state.channelCards.forEach((c) => resizeCanvas(c.canvas));
   }
@@ -892,7 +1173,8 @@
     // Dim outside viewport + draw viewport bracket
     const vx0 = (state.viewStartSec / dur) * w;
     const vx1 = (state.viewEndSec / dur) * w;
-    ctx.fillStyle = state.theme === 'dark' ? 'rgba(10, 15, 22, 0.55)' : 'rgba(226, 232, 240, 0.55)';
+    const cfg = THEME_CONFIG[state.theme] || THEME_CONFIG.light;
+    ctx.fillStyle = cfg.isDark ? 'rgba(10, 15, 22, 0.58)' : 'rgba(226, 232, 240, 0.55)';
     ctx.fillRect(0, 0, vx0, h);
     ctx.fillRect(vx1, 0, w - vx1, h);
 
@@ -2324,8 +2606,74 @@
   /* ------------------------------------------------------------------------
      Global Event Listeners
      ------------------------------------------------------------------------ */
-  els.themeToggleBtn.addEventListener('click', () => {
-    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+  els.settingsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isClosed = els.settingsMenu.classList.contains('hidden');
+    setSettingsMenuOpen(isClosed);
+  });
+
+  els.settingsCloseBtn.addEventListener('click', () => setSettingsMenuOpen(false));
+
+  document.addEventListener('click', (e) => {
+    if (!els.settingsMenu.classList.contains('hidden') && !e.target.closest('.settings-wrap')) {
+      setSettingsMenuOpen(false);
+    }
+  });
+
+  els.helpBtn.addEventListener('click', openHelpModal);
+  els.helpCloseBtn.addEventListener('click', closeHelpModal);
+  els.helpModal.addEventListener('click', (e) => {
+    if (e.target === els.helpModal) closeHelpModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!els.helpModal.classList.contains('hidden')) {
+      closeHelpModal();
+    } else if (!els.driveModal.classList.contains('hidden')) {
+      closeDriveModal();
+    } else if (!els.settingsMenu.classList.contains('hidden')) {
+      setSettingsMenuOpen(false);
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!activeLayoutDrag || !els.layoutEditorList) return;
+    const { row } = activeLayoutDrag;
+    const siblings = Array.from(els.layoutEditorList.children).filter((el) => el !== row);
+    let insertTarget = null;
+    for (let i = 0; i < siblings.length; i++) {
+      const rect = siblings[i].getBoundingClientRect();
+      if (e.clientY < rect.top + rect.height / 2) {
+        insertTarget = siblings[i];
+        break;
+      }
+    }
+    const currentNext = row.nextElementSibling;
+    if (insertTarget !== currentNext) {
+      els.layoutEditorList.insertBefore(row, insertTarget);
+      state.layoutOrder = Array.from(els.layoutEditorList.children).map((el) => el.dataset.windowId);
+      applyWindowLayout();
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!activeLayoutDrag) return;
+    activeLayoutDrag.row.classList.remove('is-dragging');
+    activeLayoutDrag = null;
+  });
+
+  els.resetLayoutBtn.addEventListener('click', () => {
+    state.layoutOrder = LAYOUT_WINDOWS.map((w) => w.id);
+    state.hiddenWindows.clear();
+    buildLayoutEditorList();
+    applyWindowLayout();
+  });
+
+  document.querySelectorAll('[data-theme-opt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyTheme(btn.dataset.themeOpt);
+    });
   });
 
   els.uploadBtn.addEventListener('click', () => {
@@ -2417,14 +2765,18 @@
     });
   });
 
-  els.compareChannelsBtn.addEventListener('click', () => {
-    state.compareMode = !state.compareMode;
-    if (state.compareMode) {
-      stopPlayback();
-    }
-    syncControlStates();
-    resizeAllCanvases();
-    renderAll();
+  document.querySelectorAll('[data-layout-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextCompare = btn.dataset.layoutMode === 'compare';
+      if (state.compareMode === nextCompare) return;
+      state.compareMode = nextCompare;
+      if (state.compareMode) {
+        stopPlayback();
+      }
+      syncControlStates();
+      resizeAllCanvases();
+      renderAll();
+    });
   });
 
   els.compareScaleIndBtn.addEventListener('click', () => {
@@ -2443,20 +2795,27 @@
 
   els.toggleAnnotationsBtn.addEventListener('click', () => {
     state.showAnnotations = !state.showAnnotations;
+    state.annotationsMinimized = !state.showAnnotations;
     syncControlStates();
     renderAll();
   });
 
-  els.minimizeAnnotationsBtn.addEventListener('click', () => {
-    state.annotationsMinimized = !state.annotationsMinimized;
-    syncControlStates();
-  });
+  if (typeof ResizeObserver !== 'undefined' && els.viewerToolbarWindow) {
+    new ResizeObserver(() => {
+      updateToolbarFit();
+    }).observe(els.viewerToolbarWindow);
+  }
 
   window.addEventListener('resize', () => {
+    updateToolbarFit();
     resizeAllCanvases();
     renderAll();
   });
 
-  // Initialize theme on load
+  // Initialize saved theme & window layout on load
+  state.layoutOrder = loadSavedLayoutOrder();
+  state.hiddenWindows = loadSavedHiddenWindows();
+  buildLayoutEditorList();
+  applyWindowLayout();
   applyTheme(state.theme);
 })();

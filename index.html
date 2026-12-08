@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/styles.css?v=10" />
+  <link rel="stylesheet" href="css/styles.css?v=16" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -32,24 +32,135 @@
 
       <div class="header-actions">
         <button
-          id="themeToggleBtn"
-          class="theme-toggle"
+          id="helpBtn"
+          class="header-icon-btn"
           type="button"
-          aria-label="Toggle light and dark theme"
-          title="Switch between Light and Dark mode"
+          aria-label="Open controls help guide"
+          title="Controls & Tutorial Help"
+          aria-haspopup="dialog"
         >
-          <span class="theme-icon theme-icon-sun" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-            </svg>
-          </span>
-          <span class="theme-icon theme-icon-moon" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
         </button>
+
+        <div class="settings-wrap">
+          <button
+            id="settingsBtn"
+            class="header-icon-btn"
+            type="button"
+            aria-label="Open settings menu"
+            title="Settings &amp; Layout"
+            aria-expanded="false"
+            aria-controls="settingsMenu"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+
+          <!-- Settings Popover Menu -->
+          <div id="settingsMenu" class="settings-menu hidden" role="dialog" aria-label="Settings">
+            <div class="settings-menu-head">
+              <span class="settings-menu-title">Settings</span>
+              <button id="settingsCloseBtn" type="button" class="modal-close-btn settings-close-btn" aria-label="Close settings menu">✕</button>
+            </div>
+
+            <div class="settings-section">
+              <div class="settings-section-head">
+                <span class="settings-section-label">Theme</span>
+                <span id="activeThemeLabel" class="settings-active-theme">Light</span>
+              </div>
+              <div class="theme-btn-group" role="radiogroup" aria-label="Color theme">
+                <button
+                  type="button"
+                  class="theme-opt-btn"
+                  data-theme-opt="light"
+                  role="radio"
+                  aria-checked="true"
+                  title="Light theme"
+                  aria-label="Light theme"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="theme-opt-btn"
+                  data-theme-opt="dark"
+                  role="radio"
+                  aria-checked="false"
+                  title="Dark theme"
+                  aria-label="Dark theme"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="theme-opt-btn"
+                  data-theme-opt="high-contrast"
+                  role="radio"
+                  aria-checked="false"
+                  title="High Contrast theme"
+                  aria-label="High Contrast theme"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"></path>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="theme-opt-btn"
+                  data-theme-opt="pastel"
+                  role="radio"
+                  aria-checked="false"
+                  title="Pastel theme"
+                  aria-label="Pastel theme"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="7.5" r="3"></circle>
+                    <circle cx="16.5" cy="12" r="3"></circle>
+                    <circle cx="12" cy="16.5" r="3"></circle>
+                    <circle cx="7.5" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="theme-opt-btn"
+                  data-theme-opt="earth"
+                  role="radio"
+                  aria-checked="false"
+                  title="Earth Tones theme"
+                  aria-label="Earth Tones theme"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"></path>
+                    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-divider"></div>
+
+            <div class="settings-section">
+              <div class="settings-section-head">
+                <span class="settings-section-label">Window Layout</span>
+                <button id="resetLayoutBtn" type="button" class="settings-reset-btn">Reset</button>
+              </div>
+              <p class="settings-section-hint">Drag rows to reorder windows · Uncheck to hide</p>
+              <div id="layoutEditorList" class="layout-editor-list" role="list"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -138,8 +249,8 @@
       <!-- Active Viewer Container (revealed once a recording is loaded) -->
       <div id="activeViewer" class="active-viewer hidden">
         <!-- Viewer Control Toolbar -->
-        <div class="viewer-toolbar">
-          <div class="toolbar-primary-row">
+        <div id="viewerToolbarWindow" class="viewer-toolbar" data-window-id="toolbar">
+          <div id="toolbarPrimaryRow" class="toolbar-primary-row">
             <div class="toolbar-group">
               <span class="toolbar-label">Signal</span>
               <div class="segmented-control" role="radiogroup" aria-label="Signal source">
@@ -161,38 +272,40 @@
             <div class="toolbar-group">
               <span class="toolbar-label">View</span>
               <div class="segmented-control" role="radiogroup" aria-label="View mode">
-                <button type="button" class="seg-btn active" data-view-mode="time" aria-checked="true" role="radio">
+                <button type="button" class="seg-btn active" data-view-mode="time" aria-checked="true" role="radio" title="Time Domain waveform view">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                   </svg>
-                  Time Domain
+                  <span class="view-btn-text">Time Domain</span>
                 </button>
-                <button type="button" class="seg-btn" data-view-mode="spectrogram" aria-checked="false" role="radio">
+                <button type="button" class="seg-btn" data-view-mode="spectrogram" aria-checked="false" role="radio" title="Frequency spectrogram view">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="2"></rect>
                     <path d="M7 14h2M11 10h2M15 12h2M7 9h2M11 15h2"></path>
                   </svg>
-                  Spectrogram
+                  <span class="view-btn-text">Spectrogram</span>
                 </button>
               </div>
             </div>
 
             <div class="toolbar-group toolbar-actions">
-              <button
-                id="compareChannelsBtn"
-                type="button"
-                class="pill-toggle pill-toggle-teal pill-toggle-icon"
-                title="Channel Comparison"
-                aria-label="Toggle channel comparison view"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-              </button>
-              <button id="toggleAnnotationsBtn" type="button" class="pill-toggle active" title="Show or hide time-domain annotations">
-                <span class="ann-dot"></span>
-                Annotations
-              </button>
+              <span class="toolbar-label">Mode</span>
+              <div class="segmented-control" role="radiogroup" aria-label="Channel display mode">
+                <button type="button" class="seg-btn active" data-layout-mode="analyze" aria-checked="true" role="radio" title="Analyze individual channel cards with audio &amp; stats">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                    <path d="M6.5 11.5h2l1.5-3.2 2 6.4 1.5-3.2H17.5"></path>
+                    <line x1="7" y1="16.5" x2="12" y2="16.5"></line>
+                  </svg>
+                  <span class="mode-btn-text">Analyze</span>
+                </button>
+                <button type="button" class="seg-btn" data-layout-mode="compare" aria-checked="false" role="radio" title="Compare all 4 channels stacked tightly together">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 6h16M4 12h16M4 18h16"></path>
+                  </svg>
+                  <span class="mode-btn-text">Compare</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -206,23 +319,25 @@
           </div>
         </div>
 
-        <div id="annotationsPanel" class="annotations-panel">
+        <div id="annotationsPanel" class="annotations-panel" data-window-id="annotations">
           <div class="annotations-header">
             <span class="toolbar-label">Annotations</span>
             <button
-              id="minimizeAnnotationsBtn"
+              id="toggleAnnotationsBtn"
               type="button"
-              class="minimize-btn"
-              title="Minimize annotations"
-              aria-label="Minimize annotations window"
+              class="ann-eye-btn active"
+              title="Hide annotations and minimize window"
+              aria-label="Toggle annotations visibility"
+              aria-pressed="true"
               aria-expanded="true"
             >
-              <svg class="min-icon-minus" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
+              <svg class="ann-eye-open" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
               </svg>
-              <svg class="min-icon-plus" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
+              <svg class="ann-eye-closed" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
               </svg>
             </button>
           </div>
@@ -230,26 +345,29 @@
         </div>
 
         <!-- Global Overview Scrubber -->
-        <div class="overview-wrap">
+        <div id="overviewWindow" class="overview-wrap" data-window-id="overview">
           <canvas id="overviewCanvas" class="overview-canvas" height="36"></canvas>
           <div class="overview-hint">Drag across any channel to zoom in · Drag overview bar to pan · Double click to fit all</div>
         </div>
 
-        <!-- Channel Comparison Bar (shown when Channel Comparison is active) -->
-        <div id="compareHeaderBar" class="compare-header-bar hidden">
-          <span class="toolbar-label">Channel Comparison · All Sensors</span>
-          <div id="compareHoverAnn" class="compare-hover-ann" aria-live="polite"></div>
-          <div class="compare-scale-actions">
-            <button id="compareScaleIndBtn" type="button" class="scale-btn scale-toggle-btn" title="Scale each channel independently to its own range in the selected window">Scale Individual</button>
-            <button id="compareScaleAllBtn" type="button" class="scale-btn scale-toggle-btn" title="Scale all channels to a shared Y-axis to compare volume differences">Scale All</button>
+        <!-- Channel Signals & Comparison Window -->
+        <div id="channelsWindow" class="channels-window" data-window-id="channels">
+          <!-- Channel Comparison Bar (shown when Channel Comparison is active) -->
+          <div id="compareHeaderBar" class="compare-header-bar hidden">
+            <span class="toolbar-label">Channel Comparison · All Sensors</span>
+            <div id="compareHoverAnn" class="compare-hover-ann" aria-live="polite"></div>
+            <div class="compare-scale-actions">
+              <button id="compareScaleIndBtn" type="button" class="scale-btn scale-toggle-btn" title="Scale each channel independently to its own range in the selected window">Scale Individual</button>
+              <button id="compareScaleAllBtn" type="button" class="scale-btn scale-toggle-btn" title="Scale all channels to a shared Y-axis to compare volume differences">Scale All</button>
+            </div>
           </div>
+
+          <!-- 4 Channel Cards Container -->
+          <div id="channelsGrid" class="channels-grid"></div>
         </div>
 
-        <!-- 4 Channel Cards Container -->
-        <div id="channelsGrid" class="channels-grid"></div>
-
         <!-- Collapsible Recording Details -->
-        <details class="details-card">
+        <details id="metadataWindow" class="details-card" data-window-id="metadata">
           <summary class="details-summary">
             <span>Recording Metadata &amp; File Contents</span>
             <span class="details-chevron" aria-hidden="true">▾</span>
@@ -329,10 +447,77 @@
     </div>
   </div>
 
+  <!-- Help & Controls Tutorial Modal -->
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal-card help-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="help-modal-badge" aria-hidden="true">?</span>
+          <h2 id="helpModalTitle" class="modal-title">Controls &amp; Quick Tutorial</h2>
+        </div>
+        <button id="helpCloseBtn" type="button" class="modal-close-btn" aria-label="Close help tutorial">✕</button>
+      </div>
+
+      <p class="help-intro">
+        Everything runs locally inside your browser — recordings are never uploaded to external servers. Here is how to inspect, listen to, and customize your signals:
+      </p>
+
+      <div class="help-steps-list">
+        <div class="help-step-card">
+          <div class="help-step-num">1</div>
+          <div class="help-step-body">
+            <h3>Load a Recording</h3>
+            <p>Drag and drop any <code>.npz</code> file anywhere onto the upload box, click <strong>Upload .npz Recording</strong>, or select <strong>Open from Google Drive</strong> to load directly from your Drive.</p>
+          </div>
+        </div>
+
+        <div class="help-step-card">
+          <div class="help-step-num">2</div>
+          <div class="help-step-body">
+            <h3>Signal &amp; View Options</h3>
+            <p>Switch between <strong>Raw</strong> (ADC counts), <strong>DSP</strong> (filtered acoustic signal), or <strong>Overlay</strong> (DC-centered &amp; normalized Raw + DSP comparison). Toggle between <strong>Time Domain</strong> and <strong>Spectrogram</strong> (with <code>0–2.5 kHz</code>, <code>0–6 kHz</code>, or <code>Full</code> frequency bounds).</p>
+          </div>
+        </div>
+
+        <div class="help-step-card">
+          <div class="help-step-num">3</div>
+          <div class="help-step-body">
+            <h3>Zoom, Pan &amp; Annotations</h3>
+            <p>Drag horizontally across any signal canvas to zoom in. Hold <code>Ctrl</code> + scroll to zoom around your cursor, or hold <code>Shift</code> + scroll (or drag the <strong>Overview Bar</strong> box) to pan. Click an <strong>Annotation</strong> chip—or <strong>double-click inside any shaded event band</strong>—to zoom into that event; double-click again to zoom back out.</p>
+          </div>
+        </div>
+
+        <div class="help-step-card">
+          <div class="help-step-num">4</div>
+          <div class="help-step-body">
+            <h3>Channel Controls &amp; Audio Playback</h3>
+            <p>Click a channel badge (<code>CH 0</code>–<code>CH 3</code>) to minimize or expand that channel. Adjust <strong>Gain</strong> and press <strong>Play</strong> to hear the visible time window, then drag the scrub bar or green/gold playhead line to seek. Use <strong>Autoscale</strong> to fit the Y-axis/dB scale to the zoomed window, or <strong>Show Stats</strong> to inspect metrics (hover any stat for its plain-English meaning and formula).</p>
+          </div>
+        </div>
+
+        <div class="help-step-card">
+          <div class="help-step-num">5</div>
+          <div class="help-step-body">
+            <h3>Analyze &amp; Compare Modes</h3>
+            <p>Use <strong>Analyze</strong> for full individual sensor cards with audio and statistics, or switch to <strong>Compare</strong> in the Mode bar to stack all 4 sensors tightly together with synced hover values under each channel name. Use <strong>Scale Individual</strong> to inspect shapes independently, or <strong>Scale All</strong> to compare true relative loudness on a shared Y-axis.</p>
+          </div>
+        </div>
+
+        <div class="help-step-card">
+          <div class="help-step-num">6</div>
+          <div class="help-step-body">
+            <h3>Settings &amp; Window Layout (<code>⚙</code>)</h3>
+            <p>Open <strong>Settings</strong> in the top-right header to switch between <strong>Light</strong>, <strong>Dark</strong>, <strong>High Contrast</strong>, <strong>Pastel</strong>, and <strong>Earth Tones</strong> themes, drag windows in the <strong>Window Layout</strong> list to reorder your workspace, or uncheck windows to hide them anytime.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts loaded in order so app works both via HTTP server and file:// -->
   <script defer src="js/npz-parser.js"></script>
-  <script defer src="js/signal-dsp.js?v=6"></script>
+  <script defer src="js/signal-dsp.js?v=16"></script>
   <script defer src="js/drive-client.js"></script>
-  <script defer src="js/app.js?v=10"></script>
+  <script defer src="js/app.js?v=16"></script>
 </body>
 </html>

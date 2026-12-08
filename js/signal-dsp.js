@@ -297,23 +297,46 @@
   function buildColormapLut(theme) {
     const lut = new Uint8ClampedArray(256 * 3);
     // Anchors: [t, r, g, b]
-    const anchors = theme === 'dark'
-      ? [
-          [0.00, 6, 10, 18],      // deep obsidian floor
-          [0.20, 18, 34, 78],     // deep indigo-blue
-          [0.42, 16, 122, 148],   // vivid cyan-teal
-          [0.64, 68, 196, 122],   // bright emerald-mint
-          [0.83, 245, 166, 35],   // vivid amber-gold
-          [1.00, 255, 244, 194],  // luminous ivory-gold peak
-        ]
-      : [
-          [0.00, 250, 251, 253],  // clean alabaster background
-          [0.18, 186, 224, 232],  // crisp ice cyan
-          [0.40, 18, 138, 144],   // rich MDDriven clinical teal
-          [0.64, 24, 62, 122],    // deep cobalt navy
-          [0.84, 186, 42, 66],    // vivid crimson-rose
-          [1.00, 235, 148, 16],   // bright burnished amber peak
-        ];
+    const THEME_ANCHORS = {
+      dark: [
+        [0.00, 6, 10, 18],      // deep obsidian floor
+        [0.20, 18, 34, 78],     // deep indigo-blue
+        [0.42, 16, 122, 148],   // vivid cyan-teal
+        [0.64, 68, 196, 122],   // bright emerald-mint
+        [0.83, 245, 166, 35],   // vivid amber-gold
+        [1.00, 255, 244, 194],  // luminous ivory-gold peak
+      ],
+      'high-contrast': [
+        [0.00, 0, 0, 0],        // pure pitch black
+        [0.22, 24, 68, 214],    // deep electric cobalt
+        [0.48, 0, 245, 212],    // vivid cyan-mint
+        [0.76, 184, 255, 0],    // bright neon lime
+        [1.00, 255, 255, 255],  // pure white peak
+      ],
+      pastel: [
+        [0.00, 249, 241, 228],  // warm pastel buttercream floor
+        [0.24, 134, 212, 198],  // pastel eucalyptus mint
+        [0.50, 124, 158, 232],  // pastel periwinkle blue
+        [0.76, 224, 114, 166],  // pastel blossom rose
+        [1.00, 248, 184, 114],  // pastel apricot peach peak
+      ],
+      earth: [
+        [0.00, 23, 27, 25],     // pine-slate charcoal floor
+        [0.24, 62, 90, 112],    // muted slate river blue
+        [0.50, 92, 136, 98],    // forest moss green
+        [0.76, 188, 118, 78],   // warm terracotta clay
+        [1.00, 236, 218, 186],  // warm sandstone parchment peak
+      ],
+      light: [
+        [0.00, 250, 251, 253],  // clean alabaster background
+        [0.18, 186, 224, 232],  // crisp ice cyan
+        [0.40, 18, 138, 144],   // rich MDDriven clinical teal
+        [0.64, 24, 62, 122],    // deep cobalt navy
+        [0.84, 186, 42, 66],    // vivid crimson-rose
+        [1.00, 235, 148, 16],   // bright burnished amber peak
+      ],
+    };
+    const anchors = THEME_ANCHORS[theme] || THEME_ANCHORS.light;
 
     for (let i = 0; i < 256; i++) {
       const t = i / 255;
