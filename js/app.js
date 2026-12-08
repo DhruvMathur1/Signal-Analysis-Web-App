@@ -780,10 +780,7 @@
         const id = Number(chip.dataset.annId);
         const ann = state.recording.annotations.find((a) => a.id === id);
         if (!ann) return;
-        const targetStart = Math.max(0, ann.start);
-        const targetEnd = Math.min(state.recording.duration, ann.end);
-        const isFocused = Math.abs(state.viewStartSec - targetStart) < 0.05 && Math.abs(state.viewEndSec - targetEnd) < 0.05;
-        chip.classList.toggle('active', isFocused);
+        chip.classList.toggle('active', isViewWithinAnnotation(ann, state.recording.duration));
       });
     }
     computeSharedCompareStats();
@@ -1442,7 +1439,7 @@
     } else if (scaleMode === 'individual') {
       localMaxDb = getSpecLocalMaxDb(spec, maxBin);
     }
-    const minDb = scaleMode !== 'none' ? localMaxDb - 52 : spec.minDb;
+    const minDb = scaleMode !== 'none' ? localMaxDb - 42 : spec.minDb;
     const dbRange = Math.max(1, localMaxDb - minDb);
 
     for (let py = 0; py < ih; py++) {
@@ -1628,17 +1625,18 @@
     }
   }
 
+  function isViewWithinAnnotation(ann, duration) {
+    const targetStart = Math.max(0, ann.start);
+    const targetEnd = Math.min(duration, ann.end);
+    return state.viewStartSec >= targetStart - 0.05 && state.viewEndSec <= targetEnd + 0.05;
+  }
+
   function getFocusedAnnotations(rec) {
     if (!rec || !rec.annotations.length) return [];
     const matches = [];
     for (let i = 0; i < rec.annotations.length; i++) {
       const ann = rec.annotations[i];
-      const targetStart = Math.max(0, ann.start);
-      const targetEnd = Math.min(rec.duration, ann.end);
-      if (
-        Math.abs(state.viewStartSec - targetStart) < 0.05 &&
-        Math.abs(state.viewEndSec - targetEnd) < 0.05
-      ) {
+      if (isViewWithinAnnotation(ann, rec.duration)) {
         matches.push({ ann, i });
       }
     }
@@ -1723,7 +1721,9 @@
     if (!legend || !legendInner || !footerRow) return;
 
     const annVisible = Boolean(cardObj.hoverAnnBar && cardObj.hoverAnnBar.classList.contains('visible'));
+    const tipVisible = Boolean(cardObj.tooltip && cardObj.tooltip.classList.contains('visible'));
     footerRow.classList.toggle('has-ann-label', annVisible);
+    footerRow.classList.toggle('has-hover-tooltip', tipVisible);
 
     if (state.signalMode !== 'overlay' || state.compareMode) {
       legend.classList.add('hidden');
@@ -1737,7 +1737,6 @@
     if (footerRect.width <= 0) return;
 
     const neededW = Math.ceil(legendInner.getBoundingClientRect().width);
-    const tipVisible = Boolean(cardObj.tooltip && cardObj.tooltip.classList.contains('visible'));
     const isGrid = window.getComputedStyle(footerRow).display === 'grid';
 
     let availableW;
@@ -1753,10 +1752,10 @@
     } else {
       let usedW = 0;
       if (annVisible) {
-        usedW += cardObj.hoverAnnBar.getBoundingClientRect().width + 10;
+        usedW += cardObj.hoverAnnBar.getBoundingClientRect().width + 8;
       }
       if (tipVisible) {
-        usedW += cardObj.tooltip.getBoundingClientRect().width + 10;
+        usedW += cardObj.tooltip.getBoundingClientRect().width + 8;
       }
       availableW = footerRect.width - usedW;
     }

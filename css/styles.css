@@ -1349,16 +1349,6 @@ html[data-theme="dark"] .pill-toggle-icon {
   border-color: var(--border-strong);
 }
 
-.scale-btn.scale-toggle-btn {
-  color: var(--text-muted);
-  opacity: 0.65;
-}
-
-.scale-btn.scale-toggle-btn:hover {
-  opacity: 0.95;
-  color: var(--text-secondary);
-}
-
 .scale-btn.active,
 .analytics-btn.active {
   opacity: 1;
@@ -1666,7 +1656,7 @@ html[data-theme="dark"] .danger-icon {
   margin-left: auto;
   flex-shrink: 0;
   min-height: 20px;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: flex-end;
   padding: 0 4px;
@@ -1674,9 +1664,7 @@ html[data-theme="dark"] .danger-icon {
   font-size: 0.77rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s ease;
 }
 
 .channel-footer-row.has-ann-label .hover-tooltip {
@@ -1687,7 +1675,7 @@ html[data-theme="dark"] .danger-icon {
 }
 
 .hover-tooltip.visible {
-  opacity: 1;
+  display: flex;
 }
 
 /* --------------------------------------------------------------------------
@@ -2119,6 +2107,11 @@ html[data-theme="dark"] .danger-icon {
     grid-row: 1;
   }
 
+  .channel-overlay-legend-inner {
+    gap: 9px;
+    font-size: 0.72rem;
+  }
+
   .hover-tooltip {
     font-size: 0.7rem;
   }
@@ -2133,7 +2126,12 @@ html[data-theme="dark"] .danger-icon {
   .channel-footer-row.has-ann-label .hover-annotation-bar {
     justify-content: flex-start;
     padding: 0;
-    min-width: 0;
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+
+  .channel-footer-row.has-ann-label:not(.has-hover-tooltip) .channel-overlay-legend:not(.hidden):not(.collides-hidden) + .hover-annotation-bar {
+    margin-left: auto;
   }
 
   .channel-footer-row.has-ann-label .hover-tooltip {

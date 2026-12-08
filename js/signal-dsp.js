@@ -287,30 +287,32 @@
       fftSize,
       dbData,
       maxDb,
-      minDb: maxDb - 75, // 75 dB dynamic display range
+      minDb: maxDb - 54, // 54 dB dynamic display range for crisp acoustic contrast
     };
   }
 
   /**
-   * 256-entry RGB lookup tables for calm, high-legibility clinical spectrograms
+   * 256-entry RGB lookup tables for high-contrast clinical spectrograms
    */
   function buildColormapLut(theme) {
     const lut = new Uint8ClampedArray(256 * 3);
     // Anchors: [t, r, g, b]
     const anchors = theme === 'dark'
       ? [
-          [0.00, 14, 21, 29],     // deep obsidian slate
-          [0.25, 19, 58, 82],     // calm abyssal blue
-          [0.52, 22, 138, 148],   // MDDriven cyan-teal
-          [0.78, 128, 196, 94],   // MDDriven mint-lime
-          [1.00, 244, 210, 114],  // warm gold highlight
+          [0.00, 6, 10, 18],      // deep obsidian floor
+          [0.20, 18, 34, 78],     // deep indigo-blue
+          [0.42, 16, 122, 148],   // vivid cyan-teal
+          [0.64, 68, 196, 122],   // bright emerald-mint
+          [0.83, 245, 166, 35],   // vivid amber-gold
+          [1.00, 255, 244, 194],  // luminous ivory-gold peak
         ]
       : [
-          [0.00, 246, 248, 251],  // crisp alabaster
-          [0.22, 204, 232, 240],  // soft ice sky
-          [0.48, 43, 148, 152],   // MDDriven clinical teal
-          [0.76, 30, 86, 124],    // deep navy-slate
-          [1.00, 196, 134, 34],   // rich burnished gold
+          [0.00, 250, 251, 253],  // clean alabaster background
+          [0.18, 186, 224, 232],  // crisp ice cyan
+          [0.40, 18, 138, 144],   // rich MDDriven clinical teal
+          [0.64, 24, 62, 122],    // deep cobalt navy
+          [0.84, 186, 42, 66],    // vivid crimson-rose
+          [1.00, 235, 148, 16],   // bright burnished amber peak
         ];
 
     for (let i = 0; i < 256; i++) {
