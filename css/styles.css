@@ -2401,7 +2401,132 @@ html[data-theme="earth"] .danger-icon {
 
 .drive-toolbar-actions {
   display: flex;
+  align-items: center;
   gap: 10px;
+}
+
+.drive-pin-current-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drive-pin-current-btn:hover {
+  border-color: var(--brand-gold);
+  color: var(--text-primary);
+}
+
+.drive-pin-current-btn.is-pinned {
+  background: var(--brand-gold-soft);
+  border-color: var(--brand-gold-border);
+  color: var(--brand-gold);
+  font-weight: 600;
+}
+
+.drive-pinned-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+}
+
+.drive-pinned-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.drive-pinned-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.drive-pinned-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.drive-pinned-chip:hover {
+  border-color: var(--brand-gold);
+}
+
+.drive-pinned-chip.active {
+  background: var(--brand-gold-soft);
+  border-color: var(--brand-gold-border);
+  color: var(--brand-gold);
+}
+
+.drive-pinned-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 8px 4px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.drive-pinned-jump-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.drive-pinned-jump-btn svg {
+  color: var(--brand-gold);
+  flex-shrink: 0;
+}
+
+.drive-pinned-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.drive-pinned-remove-btn:hover {
+  color: var(--text-primary);
 }
 
 .drive-link-btn {
@@ -2439,23 +2564,57 @@ html[data-theme="earth"] .danger-icon {
 
 .drive-file-row {
   display: flex;
+  align-items: stretch;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elevated);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.drive-file-row:hover,
+.drive-file-row:focus-within {
+  border-color: var(--brand-teal);
+  background: var(--bg-surface);
+}
+
+.drive-file-open-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-soft);
-  background: var(--bg-elevated);
+  border: none;
+  background: transparent;
   cursor: pointer;
   text-align: left;
   font-family: var(--font-sans);
   color: var(--text-primary);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.drive-file-row:hover {
-  border-color: var(--brand-teal);
-  background: var(--bg-surface);
+.drive-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  flex-shrink: 0;
+  border: none;
+  border-left: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.drive-pin-btn:hover {
+  color: var(--brand-gold);
+  background: var(--brand-gold-soft);
+}
+
+.drive-pin-btn.is-pinned {
+  color: var(--brand-gold);
 }
 
 .drive-file-main {

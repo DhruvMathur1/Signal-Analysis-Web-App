@@ -12,7 +12,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/styles.css?v=16" />
+  <link rel="stylesheet" href="css/styles.css?v=17" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -426,9 +426,15 @@
         <div class="drive-toolbar">
           <div id="driveBreadcrumbs" class="drive-breadcrumbs"></div>
           <div class="drive-toolbar-actions">
+            <button id="drivePinCurrentBtn" type="button" class="drive-pin-current-btn hidden" title="Pin current folder for quick access"></button>
             <button id="driveChangeClientBtn" type="button" class="drive-link-btn">Client ID</button>
             <button id="driveSignOutBtn" type="button" class="drive-link-btn">Sign out</button>
           </div>
+        </div>
+
+        <div id="drivePinnedSection" class="drive-pinned-section hidden" aria-label="Pinned folders">
+          <span class="drive-pinned-label">Pinned</span>
+          <div id="drivePinnedList" class="drive-pinned-list" role="list"></div>
         </div>
 
         <div class="drive-search-row">
@@ -520,6 +526,6 @@
   <script defer src="js/npz-parser.js"></script>
   <script defer src="js/signal-dsp.js?v=16"></script>
   <script defer src="js/drive-client.js"></script>
-  <script defer src="js/app.js?v=16"></script>
+  <script defer src="js/app.js?v=17"></script>
 </body>
 </html>
