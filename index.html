@@ -12,7 +12,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/styles.css?v=16" />
+  <link rel="stylesheet" href="css/styles.css?v=18" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -166,20 +166,38 @@
       </div>
     </header>
 
-    <!-- Primary File Upload Section -->
-    <section id="uploadSection" class="upload-section" aria-label="NPZ File Upload">
-      <input
-        id="fileInput"
-        type="file"
-        accept=".npz"
-        class="sr-only"
-      />
+    <!-- Primary Top Workspace Switcher (replaces top badge) -->
+    <nav id="pageNavWrap" class="page-nav-wrap" aria-label="Workspace mode">
+      <div class="segmented-control page-nav-control">
+        <button id="navAnalyzeBtn" type="button" class="seg-btn active" data-page-target="analyze">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+            <polyline points="6 12 9 12 11 8 13 16 15 12 18 12"></polyline>
+          </svg>
+          <span>Analyze</span>
+        </button>
+        <button id="navRecordBtn" type="button" class="seg-btn" data-page-target="record">
+          <span class="nav-rec-dot" aria-hidden="true"></span>
+          <span>Record</span>
+        </button>
+      </div>
+    </nav>
 
-      <div id="dropZone" class="upload-card" tabindex="0" role="region" aria-label="Upload NPZ recording">
-        <div class="upload-card-inner">
-          <div class="upload-copy">
-            <div class="upload-badge">4-Channel Pulmonary Acoustics</div>
-            <h2 id="uploadHeading" class="upload-heading">Open a Recording</h2>
+    <!-- Page 1: Signal Analyzer -->
+    <div id="analyzePage" class="analyze-page">
+      <!-- Primary File Upload Section -->
+      <section id="uploadSection" class="upload-section" aria-label="NPZ File Upload">
+        <input
+          id="fileInput"
+          type="file"
+          accept=".npz"
+          class="sr-only"
+        />
+
+        <div id="dropZone" class="upload-card" tabindex="0" role="region" aria-label="Upload NPZ recording">
+          <div class="upload-card-inner">
+            <div class="upload-copy">
+              <h2 id="uploadHeading" class="upload-heading">Open a Recording</h2>
             <p id="uploadSubtext" class="upload-subtext">
               Drop your <code>.npz</code> sensor file anywhere here, or choose a file from your computer to inspect all 4 channels and annotations.
             </p>
@@ -378,6 +396,143 @@
         </details>
       </div>
     </main>
+    </div>
+
+    <!-- Page 2: 4-Channel Recorder -->
+    <section id="recordPage" class="record-page hidden" aria-label="4-Channel Recorder">
+      <!-- Recorder Transport & Hardware Card -->
+      <div class="rec-card rec-controls-card">
+        <div class="rec-header-row">
+          <div class="rec-title-group">
+            <div class="rec-title-top">
+              <h2 class="rec-heading">4-Channel USB Audio Recorder</h2>
+              <span id="recStatusBadge" class="rec-status-badge" data-status="idle">Ready</span>
+            </div>
+            <p id="recHardwareMeta" class="rec-submeta">Select your 4-channel USB audio device and press Start</p>
+          </div>
+          <div class="rec-timer-block">
+            <div id="recTimer" class="rec-timer">00:00.0</div>
+            <div id="recSamplesMeta" class="rec-samples-meta">0 samples</div>
+          </div>
+        </div>
+
+        <div class="rec-setup-grid">
+          <div class="rec-field">
+            <label class="rec-field-label" for="recDeviceSelect">USB Audio Input Device</label>
+            <div class="rec-device-row">
+              <select id="recDeviceSelect" class="rec-select"></select>
+              <button id="recRefreshDevicesBtn" type="button" class="scale-btn" title="Refresh audio devices">Refresh</button>
+            </div>
+          </div>
+
+          <div class="rec-field">
+            <label class="rec-field-label" for="recFilenameInput">Output File Name (.npz)</label>
+            <input id="recFilenameInput" type="text" class="drive-text-input rec-filename-input" placeholder="MDDriven_Recording.npz" />
+          </div>
+        </div>
+
+        <div class="rec-transport-row">
+          <div class="rec-transport-left">
+            <button id="recStartBtn" type="button" class="rec-btn rec-btn-record">
+              <span class="rec-btn-dot" aria-hidden="true"></span>
+              <span>Start Recording</span>
+            </button>
+            <button id="recPauseBtn" type="button" class="rec-btn rec-btn-secondary" disabled>Pause</button>
+            <button id="recStopBtn" type="button" class="rec-btn rec-btn-secondary" disabled>Stop</button>
+            <button id="recDiscardBtn" type="button" class="rec-btn rec-btn-ghost" disabled>Clear</button>
+          </div>
+          <button id="recDownloadBtn" type="button" class="rec-btn rec-btn-download" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download .npz</span>
+          </button>
+        </div>
+
+        <div id="recErrorMsg" class="error-banner hidden" role="alert"></div>
+      </div>
+
+      <!-- Adjustable Butterworth Bandpass Filter Card -->
+      <div class="rec-card rec-dsp-card">
+        <div class="rec-section-head">
+          <div class="rec-section-title-wrap">
+            <span class="annotations-title">Butterworth Bandpass Filter (DSP)</span>
+            <span id="recBpSummary" class="meta-chip">100 – 2,000 Hz · 4th Order</span>
+          </div>
+          <div class="rec-order-group">
+            <span class="toolbar-label">Order</span>
+            <div class="segmented-control segmented-compact" role="group" aria-label="Butterworth filter order">
+              <button type="button" class="seg-btn" data-bp-order="2">2nd</button>
+              <button type="button" class="seg-btn active" data-bp-order="4">4th</button>
+              <button type="button" class="seg-btn" data-bp-order="6">6th</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="rec-dsp-grid">
+          <div class="rec-cutoff-control">
+            <div class="rec-cutoff-head">
+              <label for="recBpLowInput">Low Cutoff (Hz)</label>
+              <input id="recBpLowInput" type="number" min="5" max="1500" step="5" value="100" class="rec-num-input" />
+            </div>
+            <input id="recBpLowRange" type="range" min="5" max="1500" step="5" value="100" class="gain-slider rec-range" />
+          </div>
+
+          <div class="rec-cutoff-control">
+            <div class="rec-cutoff-head">
+              <label for="recBpHighInput">High Cutoff (Hz)</label>
+              <input id="recBpHighInput" type="number" min="150" max="10000" step="50" value="2000" class="rec-num-input" />
+            </div>
+            <input id="recBpHighRange" type="range" min="150" max="10000" step="50" value="2000" class="gain-slider rec-range" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Timestamped Annotations Card -->
+      <div class="rec-card rec-ann-card">
+        <div class="rec-section-head">
+          <div class="rec-section-title-wrap">
+            <span class="annotations-title">Live Timestamped Annotations</span>
+            <span id="recAnnCountMeta" class="meta-chip meta-chip-gold">0 saved</span>
+          </div>
+          <div class="rec-ann-status-wrap">
+            <span id="recActiveAnnStatus" class="rec-ann-status-text">Start recording to capture live timestamped annotations</span>
+            <button id="recFinishAnnBtn" type="button" class="scale-btn hidden">Finish Active</button>
+          </div>
+        </div>
+
+        <div id="recPresetBtns" class="rec-preset-btns" role="group" aria-label="Annotation presets"></div>
+
+        <div class="rec-custom-ann-row">
+          <input id="recCustomAnnInput" type="text" class="drive-text-input" placeholder="Custom annotation label (e.g. Wheeze, Crackle, Hold Breath)..." />
+          <button id="recCustomAnnBtn" type="button" class="scale-btn">Add / Start Custom</button>
+        </div>
+
+        <div id="recAnnList" class="rec-ann-list"></div>
+      </div>
+
+      <!-- Stacked 4-Channel Signal View -->
+      <div class="rec-card rec-channels-card">
+        <div class="rec-section-head">
+          <div class="rec-channels-left">
+            <span class="annotations-title">Stacked Channel Monitor</span>
+            <div class="segmented-control segmented-compact" role="group" aria-label="Recorder signal display">
+              <button type="button" class="seg-btn" data-rec-signal="raw"><span class="signal-swatch swatch-raw"></span>Raw</button>
+              <button type="button" class="seg-btn" data-rec-signal="dsp"><span class="signal-swatch swatch-dsp"></span>DSP</button>
+              <button type="button" class="seg-btn active" data-rec-signal="overlay"><span class="signal-swatch swatch-overlay"></span>Overlay</button>
+            </div>
+          </div>
+          <div class="rec-channels-right">
+            <span id="recViewWindowMeta" class="rec-submeta">Ready to record 4 stacked channels</span>
+            <button id="recResetZoomBtn" type="button" class="scale-btn hidden">Fit All</button>
+          </div>
+        </div>
+
+        <div id="recStackedChannels" class="rec-stacked-channels"></div>
+      </div>
+    </section>
   </div>
 
   <!-- Google Drive Browser Modal -->
@@ -426,9 +581,15 @@
         <div class="drive-toolbar">
           <div id="driveBreadcrumbs" class="drive-breadcrumbs"></div>
           <div class="drive-toolbar-actions">
+            <button id="drivePinCurrentBtn" type="button" class="drive-pin-current-btn hidden" title="Pin current folder for quick access"></button>
             <button id="driveChangeClientBtn" type="button" class="drive-link-btn">Client ID</button>
             <button id="driveSignOutBtn" type="button" class="drive-link-btn">Sign out</button>
           </div>
+        </div>
+
+        <div id="drivePinnedSection" class="drive-pinned-section hidden" aria-label="Pinned folders">
+          <span class="drive-pinned-label">Pinned</span>
+          <div id="drivePinnedList" class="drive-pinned-list" role="list"></div>
         </div>
 
         <div class="drive-search-row">
@@ -518,8 +679,10 @@
 
   <!-- Scripts loaded in order so app works both via HTTP server and file:// -->
   <script defer src="js/npz-parser.js"></script>
-  <script defer src="js/signal-dsp.js?v=16"></script>
+  <script defer src="js/npz-writer.js?v=18"></script>
+  <script defer src="js/signal-dsp.js?v=18"></script>
   <script defer src="js/drive-client.js"></script>
-  <script defer src="js/app.js?v=16"></script>
+  <script defer src="js/recorder.js?v=18"></script>
+  <script defer src="js/app.js?v=18"></script>
 </body>
 </html>

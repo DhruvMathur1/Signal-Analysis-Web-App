@@ -161,6 +161,10 @@
   // DOM References
   const els = {
     html: document.documentElement,
+    analyzePage: document.getElementById('analyzePage'),
+    recordPage: document.getElementById('recordPage'),
+    navAnalyzeBtn: document.getElementById('navAnalyzeBtn'),
+    navRecordBtn: document.getElementById('navRecordBtn'),
     helpBtn: document.getElementById('helpBtn'),
     helpModal: document.getElementById('helpModal'),
     helpCloseBtn: document.getElementById('helpCloseBtn'),
@@ -211,6 +215,9 @@
     driveClientIdInput: document.getElementById('driveClientIdInput'),
     driveSaveConnectBtn: document.getElementById('driveSaveConnectBtn'),
     driveBreadcrumbs: document.getElementById('driveBreadcrumbs'),
+    drivePinCurrentBtn: document.getElementById('drivePinCurrentBtn'),
+    drivePinnedSection: document.getElementById('drivePinnedSection'),
+    drivePinnedList: document.getElementById('drivePinnedList'),
     driveChangeClientBtn: document.getElementById('driveChangeClientBtn'),
     driveSignOutBtn: document.getElementById('driveSignOutBtn'),
     driveSearchInput: document.getElementById('driveSearchInput'),
@@ -400,6 +407,26 @@
       updateAnnotationChipsColors();
     }
     renderAll();
+    window.dispatchEvent(new CustomEvent('mddriven:themechange', { detail: { theme: state.theme } }));
+  }
+
+  function setActivePage(pageName) {
+    const isRecord = pageName === 'record';
+    if (els.analyzePage) els.analyzePage.classList.toggle('hidden', isRecord);
+    if (els.recordPage) els.recordPage.classList.toggle('hidden', !isRecord);
+    document.querySelectorAll('[data-page-target]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.pageTarget === (isRecord ? 'record' : 'analyze'));
+    });
+
+    if (isRecord) {
+      if (window.RecorderController && typeof window.RecorderController.onPageShown === 'function') {
+        window.RecorderController.onPageShown();
+      }
+    } else {
+      updateToolbarFit();
+      resizeAllCanvases();
+      renderAll();
+    }
   }
 
   function setLoading(active, progress = 0, msg = '') {
@@ -2436,10 +2463,182 @@
   /* ------------------------------------------------------------------------
      Google Drive Browser Modal
      ------------------------------------------------------------------------ */
+  const STORAGE_KEY_DRIVE_PINS = 'mddriven_gdrive_pinned_folders';
   const driveNav = {
     breadcrumbs: [{ id: 'root', name: 'My Drive' }],
     searchQuery: '',
   };
+
+  function normalizeDrivePinPath(folderId, folderName, rawPath) {
+    const clean = Array.isArray(rawPath)
+      ? rawPath
+          .filter((c) => c && typeof c.id === 'string' && c.id && typeof c.name === 'string' && c.name)
+          .map((c) => ({ id: c.id, name: c.name }))
+      : [];
+    if (!clean.length || clean[0].id !== 'root') {
+      clean.unshift({ id: 'root', name: 'My Drive' });
+    }
+    if (clean[clean.length - 1].id !== folderId) {
+      clean.push({ id: folderId, name: folderName });
+    }
+    return clean;
+  }
+
+  function loadDrivePinnedFolders() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY_DRIVE_PINS) || '[]');
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      return parsed
+        .filter((item) => item && typeof item.id === 'string' && item.id && item.id !== 'root' && typeof item.name === 'string' && item.name)
+        .filter((item) => {
+          if (seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        })
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          path: normalizeDrivePinPath(item.id, item.name, item.path),
+        }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  let drivePinnedFolders = loadDrivePinnedFolders();
+
+  function saveDrivePinnedFolders() {
+    try {
+      localStorage.setItem(STORAGE_KEY_DRIVE_PINS, JSON.stringify(drivePinnedFolders));
+    } catch (_) {}
+  }
+
+  function isDriveFolderPinned(folderId) {
+    return drivePinnedFolders.some((p) => p.id === folderId);
+  }
+
+  function createStarSvg(filled, size = 14) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const poly = document.createElementNS(svgNS, 'polygon');
+    poly.setAttribute('points', '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2');
+    svg.appendChild(poly);
+    return svg;
+  }
+
+  function updateDrivePinCurrentButton() {
+    if (!els.drivePinCurrentBtn) return;
+    const currentFolder = driveNav.breadcrumbs[driveNav.breadcrumbs.length - 1];
+    const canPinCurrent = Boolean(!driveNav.searchQuery && currentFolder && currentFolder.id !== 'root');
+    els.drivePinCurrentBtn.classList.toggle('hidden', !canPinCurrent);
+    if (!canPinCurrent) return;
+
+    const pinned = isDriveFolderPinned(currentFolder.id);
+    els.drivePinCurrentBtn.classList.toggle('is-pinned', pinned);
+    els.drivePinCurrentBtn.setAttribute('aria-pressed', String(pinned));
+    els.drivePinCurrentBtn.title = pinned
+      ? `Unpin "${currentFolder.name}"`
+      : `Pin "${currentFolder.name}" for quick access`;
+    els.drivePinCurrentBtn.replaceChildren(
+      createStarSvg(pinned, 13),
+      document.createTextNode(pinned ? ' Pinned' : ' Pin Folder')
+    );
+  }
+
+  function applyDriveRowPinState(btn, folderId, folderName) {
+    const pinned = isDriveFolderPinned(folderId);
+    btn.classList.toggle('is-pinned', pinned);
+    btn.setAttribute('aria-pressed', String(pinned));
+    btn.title = pinned ? `Unpin "${folderName}"` : `Pin "${folderName}"`;
+    btn.setAttribute('aria-label', pinned ? `Unpin folder ${folderName}` : `Pin folder ${folderName}`);
+    btn.replaceChildren(createStarSvg(pinned, 14));
+  }
+
+  function syncDriveRowPinStates() {
+    if (!els.driveFileList) return;
+    els.driveFileList.querySelectorAll('.drive-pin-btn[data-folder-id]').forEach((btn) => {
+      const folderId = btn.getAttribute('data-folder-id');
+      const folderName = btn.getAttribute('data-folder-name') || 'folder';
+      applyDriveRowPinState(btn, folderId, folderName);
+    });
+  }
+
+  function renderDrivePinnedFolders() {
+    if (!els.drivePinnedSection || !els.drivePinnedList) return;
+    els.drivePinnedList.innerHTML = '';
+    if (!drivePinnedFolders.length) {
+      els.drivePinnedSection.classList.add('hidden');
+      return;
+    }
+
+    els.drivePinnedSection.classList.remove('hidden');
+    const currentFolder = driveNav.breadcrumbs[driveNav.breadcrumbs.length - 1];
+
+    drivePinnedFolders.forEach((pin) => {
+      const chip = document.createElement('div');
+      const isCurrent = Boolean(!driveNav.searchQuery && currentFolder && currentFolder.id === pin.id);
+      chip.className = `drive-pinned-chip${isCurrent ? ' active' : ''}`;
+      chip.setAttribute('role', 'listitem');
+
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'drive-pinned-jump-btn';
+      jumpBtn.title = pin.path.map((c) => c.name).join(' › ');
+      jumpBtn.appendChild(createStarSvg(true, 12));
+      const label = document.createElement('span');
+      label.className = 'drive-pinned-jump-name';
+      label.textContent = pin.name;
+      jumpBtn.appendChild(label);
+      jumpBtn.addEventListener('click', () => openPinnedDriveFolder(pin));
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'drive-pinned-remove-btn';
+      removeBtn.textContent = '×';
+      removeBtn.title = `Unpin "${pin.name}"`;
+      removeBtn.setAttribute('aria-label', `Unpin folder ${pin.name}`);
+      removeBtn.addEventListener('click', () => toggleDrivePin(pin, pin.path));
+
+      chip.appendChild(jumpBtn);
+      chip.appendChild(removeBtn);
+      els.drivePinnedList.appendChild(chip);
+    });
+  }
+
+  function toggleDrivePin(folderMeta, breadcrumbPath) {
+    if (!folderMeta || !folderMeta.id || folderMeta.id === 'root') return;
+    const idx = drivePinnedFolders.findIndex((p) => p.id === folderMeta.id);
+    if (idx >= 0) {
+      drivePinnedFolders.splice(idx, 1);
+    } else {
+      drivePinnedFolders.push({
+        id: folderMeta.id,
+        name: folderMeta.name,
+        path: normalizeDrivePinPath(folderMeta.id, folderMeta.name, breadcrumbPath),
+      });
+    }
+    saveDrivePinnedFolders();
+    renderDrivePinnedFolders();
+    updateDrivePinCurrentButton();
+    syncDriveRowPinStates();
+  }
+
+  async function openPinnedDriveFolder(pin) {
+    driveNav.searchQuery = '';
+    els.driveSearchInput.value = '';
+    driveNav.breadcrumbs = normalizeDrivePinPath(pin.id, pin.name, pin.path);
+    await refreshDriveList();
+  }
 
   function openDriveModal() {
     if (!window.DriveClient) return;
@@ -2473,6 +2672,8 @@
     driveNav.breadcrumbs = [{ id: 'root', name: 'My Drive' }];
     driveNav.searchQuery = '';
     els.driveSearchInput.value = '';
+    renderDrivePinnedFolders();
+    updateDrivePinCurrentButton();
     await refreshDriveList();
   }
 
@@ -2522,6 +2723,8 @@
 
   async function refreshDriveList() {
     renderDriveBreadcrumbs();
+    renderDrivePinnedFolders();
+    updateDrivePinCurrentButton();
     els.driveErrorMsg.classList.add('hidden');
     els.driveStatusMsg.classList.remove('hidden');
     els.driveStatusMsg.textContent = 'Loading files from Google Drive...';
@@ -2539,9 +2742,13 @@
 
       files.forEach((f) => {
         const isFolder = f.mimeType === 'application/vnd.google-apps.folder';
-        const row = document.createElement('button');
-        row.type = 'button';
+        const row = document.createElement('div');
         row.className = 'drive-file-row';
+        row.setAttribute('role', 'listitem');
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'drive-file-open-btn';
 
         const main = document.createElement('span');
         main.className = 'drive-file-main';
@@ -2557,19 +2764,48 @@
         meta.className = 'drive-file-meta';
         meta.textContent = isFolder ? 'Folder' : formatBytes(f.size);
 
-        row.appendChild(main);
-        row.appendChild(meta);
+        openBtn.appendChild(main);
+        openBtn.appendChild(meta);
 
-        row.addEventListener('click', async () => {
+        openBtn.addEventListener('click', async () => {
           if (isFolder) {
+            const wasSearching = Boolean(driveNav.searchQuery);
             driveNav.searchQuery = '';
             els.driveSearchInput.value = '';
-            driveNav.breadcrumbs.push({ id: f.id, name: f.name });
+            if (wasSearching) {
+              driveNav.breadcrumbs = [
+                { id: 'root', name: 'My Drive' },
+                { id: f.id, name: f.name },
+              ];
+            } else {
+              driveNav.breadcrumbs.push({ id: f.id, name: f.name });
+            }
             await refreshDriveList();
           } else {
             await openDriveFile(f);
           }
         });
+
+        row.appendChild(openBtn);
+
+        if (isFolder) {
+          const pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'drive-pin-btn';
+          pinBtn.setAttribute('data-folder-id', f.id);
+          pinBtn.setAttribute('data-folder-name', f.name);
+          applyDriveRowPinState(pinBtn, f.id, f.name);
+          pinBtn.addEventListener('click', () => {
+            const pinPath = driveNav.searchQuery
+              ? [
+                  { id: 'root', name: 'My Drive' },
+                  { id: f.id, name: f.name },
+                ]
+              : [...driveNav.breadcrumbs, { id: f.id, name: f.name }];
+            toggleDrivePin({ id: f.id, name: f.name }, pinPath);
+          });
+          row.appendChild(pinBtn);
+        }
 
         els.driveFileList.appendChild(row);
       });
@@ -2695,6 +2931,13 @@
   });
 
   els.driveChangeClientBtn.addEventListener('click', showDriveSetup);
+  if (els.drivePinCurrentBtn) {
+    els.drivePinCurrentBtn.addEventListener('click', () => {
+      const currentFolder = driveNav.breadcrumbs[driveNav.breadcrumbs.length - 1];
+      if (!currentFolder || currentFolder.id === 'root' || driveNav.searchQuery) return;
+      toggleDrivePin(currentFolder, [...driveNav.breadcrumbs]);
+    });
+  }
   els.driveSignOutBtn.addEventListener('click', () => {
     window.DriveClient.signOut();
     els.driveFileList.innerHTML = '';
@@ -2811,6 +3054,18 @@
     resizeAllCanvases();
     renderAll();
   });
+
+  document.querySelectorAll('[data-page-target]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setActivePage(btn.dataset.pageTarget);
+    });
+  });
+
+  window.MDDrivenApp = {
+    getTheme: () => state.theme,
+    getAnnotationColors,
+    setActivePage,
+  };
 
   // Initialize saved theme & window layout on load
   state.layoutOrder = loadSavedLayoutOrder();

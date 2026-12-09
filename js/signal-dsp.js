@@ -522,6 +522,110 @@
     };
   }
 
+  /**
+   * Designs cascaded 2nd-order biquad sections for an Nth-order Butterworth bandpass filter
+   * (high-pass at lowHz followed by low-pass at highHz).
+   */
+  function designButterworthBandpassSections(sampleRate, lowHz, highHz, order = 4) {
+    const fs = Number(sampleRate) > 0 ? Number(sampleRate) : 44000;
+    const clampedOrder = [2, 4, 6].includes(Number(order)) ? Number(order) : 4;
+    const nyquistLimit = fs * 0.45;
+    let hi = Math.min(nyquistLimit, Math.max(20, Number(highHz) || 2000));
+    let lo = Math.max(2, Math.min(hi - 10, Number(lowHz) || 100));
+    if (hi <= lo + 10) hi = Math.min(nyquistLimit, lo + 10);
+
+    const sections = [];
+    const numStages = clampedOrder / 2;
+
+    const addStages = (cutoffHz, isHighPass) => {
+      const k = Math.tan((Math.PI * cutoffHz) / fs);
+      const k2 = k * k;
+      for (let i = 0; i < numStages; i++) {
+        const theta = (Math.PI * (2 * i + 1)) / (2 * clampedOrder);
+        const q = 1 / (2 * Math.cos(theta));
+        const norm = 1 / (1 + k / q + k2);
+        if (isHighPass) {
+          sections.push({
+            b0: norm,
+            b1: -2 * norm,
+            b2: norm,
+            a1: 2 * (k2 - 1) * norm,
+            a2: (1 - k / q + k2) * norm,
+          });
+        } else {
+          const b0 = k2 * norm;
+          sections.push({
+            b0,
+            b1: 2 * b0,
+            b2: b0,
+            a1: 2 * (k2 - 1) * norm,
+            a2: (1 - k / q + k2) * norm,
+          });
+        }
+      }
+    };
+
+    addStages(lo, true);
+    addStages(hi, false);
+    return { sampleRate: fs, lowHz: lo, highHz: hi, order: clampedOrder, sections };
+  }
+
+  /**
+   * Creates a stateful streaming Butterworth bandpass filter for real-time audio chunks.
+   */
+  function createButterworthBandpass(sampleRate, lowHz = 100, highHz = 2000, order = 4) {
+    let spec = designButterworthBandpassSections(sampleRate, lowHz, highHz, order);
+    let z1 = new Float64Array(spec.sections.length);
+    let z2 = new Float64Array(spec.sections.length);
+
+    function reset() {
+      z1.fill(0);
+      z2.fill(0);
+    }
+
+    function updateParams(nextFs, nextLo, nextHi, nextOrder) {
+      spec = designButterworthBandpassSections(nextFs, nextLo, nextHi, nextOrder);
+      z1 = new Float64Array(spec.sections.length);
+      z2 = new Float64Array(spec.sections.length);
+    }
+
+    function process(samples, outArray) {
+      const n = samples ? samples.length : 0;
+      const out = outArray && outArray.length >= n ? outArray : new Float32Array(n);
+      const secs = spec.sections;
+      const sCount = secs.length;
+
+      for (let i = 0; i < n; i++) {
+        let x = samples[i];
+        for (let s = 0; s < sCount; s++) {
+          const c = secs[s];
+          const y = c.b0 * x + z1[s];
+          z1[s] = c.b1 * x - c.a1 * y + z2[s];
+          z2[s] = c.b2 * x - c.a2 * y;
+          x = y;
+        }
+        out[i] = x;
+      }
+      return out;
+    }
+
+    return {
+      getParams: () => ({ ...spec }),
+      reset,
+      updateParams,
+      process,
+    };
+  }
+
+  /**
+   * Filters a complete signal buffer using an adjustable Butterworth bandpass filter.
+   */
+  function applyButterworthBandpass(samples, sampleRate, lowHz = 100, highHz = 2000, order = 4) {
+    if (!samples || samples.length === 0) return new Float32Array(0);
+    const filter = createButterworthBandpass(sampleRate, lowHz, highHz, order);
+    return filter.process(samples);
+  }
+
   global.SignalDsp = {
     computeSignalStatsAndMipmap,
     computeSegmentStats,
@@ -530,5 +634,8 @@
     sampleEnvelope,
     computeSpectrogram,
     buildColormapLut,
+    designButterworthBandpassSections,
+    createButterworthBandpass,
+    applyButterworthBandpass,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
